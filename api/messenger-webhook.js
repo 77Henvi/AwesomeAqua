@@ -385,8 +385,27 @@ async function subscribeRestockAlert(psid) {
     return;
   }
 
-  await dbUpsert('restock_alerts', { fish_id: fish.id, psid });
-  await sendText(psid, `🔔 รับทราบครับ! พอ "${fish.name_th}" กลับมามีสต็อก จะรีบแจ้งคุณลูกค้าทันทีเลยครับ 😊`);
+  // ต้องเช็คว่าบันทึกสำเร็จจริงก่อนตอบ ไม่อย่างนั้นลูกค้าจะรอแจ้งเตือนที่ไม่มีวันมาถึง
+  // on_conflict: กดซ้ำสำหรับปลาตัวเดิมให้ถือว่าสำเร็จ (ไม่ใช่ error 409)
+  let saveError = null;
+  try {
+    const res = await dbUpsert('restock_alerts?on_conflict=fish_id,psid', { fish_id: fish.id, psid });
+    if (!res.ok) saveError = `HTTP ${res.status} ${await res.text().catch(() => '')}`;
+  } catch (e) {
+    saveError = e?.message || String(e);
+  }
+
+  if (saveError) {
+    await sendText(psid, `ขออภัยครับ ตอนนี้ระบบแจ้งเตือนขัดข้อง ยังบันทึก "${fish.name_th}" ให้ไม่ได้ 🙏\nพิมพ์ "ติดต่อ" เพื่อฝากเรื่องไว้กับแอดมินได้เลยครับ`);
+    await notifyError('messenger-webhook (restock_alerts)', `บันทึกการแจ้งเตือนสต็อกไม่สำเร็จ: ${saveError}`);
+    return;
+  }
+
+  // Messenger ให้เพจส่งข้อความได้ภายใน 24 ชม. หลังลูกค้าทักล่าสุดเท่านั้น จึงต้องบอกข้อจำกัดนี้ด้วย
+  await sendText(psid,
+    `🔔 บันทึกแล้วครับ! ถ้า "${fish.name_th}" กลับมามีสต็อกภายใน 24 ชั่วโมง บอทจะแจ้งให้ทันที 😊\n\n` +
+    `หากนานกว่านั้น Facebook อาจไม่อนุญาตให้บอททักไปก่อน แวะมาเช็คสต็อกได้ที่:\n${SITE}`
+  );
 }
 
 // ── ดูประวัติคำสั่งซื้อของตัวเอง (5 รายการล่าสุด) ──
