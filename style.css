@@ -394,6 +394,9 @@
     -webkit-text-fill-color: transparent;
     filter: drop-shadow(0 0 40px rgba(44, 172, 173, 0.4));
     margin-top: -0.08em;
+    /* พื้นหลังถูกตัดตามกล่อง — เผื่อที่ให้หางตัว q ไม่ขาด */
+    padding-bottom: 0.22em;
+    margin-bottom: -0.22em;
     letter-spacing: -0.01em;
   }
 
@@ -620,6 +623,7 @@
   #fish .section-tag { color: var(--ocean-deep); }
   #fish .section-tag::before { background: var(--ocean-teal); }
   .section-tag--ocean { color: var(--ocean-deep) !important; }
+  .aqua-discovery-card .section-tag--ocean { color: var(--ocean-sky) !important; } /* การ์ดพื้นเข้ม */
   .section-tag--ocean::before { background: var(--ocean-teal) !important; }
   .section-header {
     display: flex; justify-content: space-between;
@@ -1243,16 +1247,26 @@
     .fx-top .fx-close { order: 2; }
     .fx-stage { grid-area: stage; overflow: hidden; }
     .fx-scroll { display: flex; flex-direction: column; position: static; padding: 88px 0 24px clamp(40px, 6vw, 110px); }
-    .fx-media { position: absolute; top: 0; right: 0; bottom: 0; width: 62%; }
-    .fx-media::after { background: linear-gradient(90deg, var(--fx-bg) 0%, rgba(6,28,34,.72) 22%, rgba(6,28,34,.15) 58%, transparent 80%),
-                                   linear-gradient(0deg, rgba(6,28,34,.7), transparent 30%); }
-    .fx-content { margin-top: auto; width: min(560px, 54%); }
-    .fx-title { font-size: clamp(2.8rem, 5.4vw, 5.2rem); letter-spacing: -.01em; margin-bottom: .9rem; }
+    /* โชว์ปลาทั้งตัว (contain) แล้วเฟดขอบรูปเข้ากับพื้นหลังเบลอ */
+    .fx-media { position: absolute; top: 0; right: 0; bottom: 0; width: 52%; }
+    .fx-media::after { background: none; }
+    .fx-photo { height: auto; max-height: 100%; position: absolute; top: 50%; transform: translateY(-50%); object-fit: contain;
+                -webkit-mask: linear-gradient(90deg, transparent, #000 14%), linear-gradient(0deg, transparent, #000 12%, #000 88%, transparent);
+                -webkit-mask-composite: source-in;
+                mask: linear-gradient(90deg, transparent, #000 14%), linear-gradient(0deg, transparent, #000 12%, #000 88%, transparent);
+                mask-composite: intersect; }
+    .fx-content { margin-top: auto; width: min(540px, 47%); }
+    .fx-title { font-size: clamp(2.4rem, 4vw, 4.4rem); letter-spacing: -.01em; margin-bottom: .9rem; }
     .fx-price-main { font-size: clamp(1.9rem, 2.6vw, 2.6rem); }
     .fx-panel { padding-top: 1.4rem; }
     .fx-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
     .fx-sim { display: none; }
-    .fx-cta { position: static; margin-top: 1.6rem; margin-bottom: auto; width: min(560px, 54%); padding: 0; background: none; }
+    /* ติดขอบล่างเสมอ ปุ่มสั่งซื้อจะไม่ถูก .fx-bar บังเมื่อเนื้อหายาว */
+    .fx-cta { position: sticky; bottom: -24px; margin-top: 0; margin-bottom: auto; width: min(540px, 47%); padding: 1.6rem 0 24px; background: none; }
+    .fx-cta::before { content: ''; position: absolute; inset: 0 -48px; z-index: -1; pointer-events: none;
+              background: linear-gradient(0deg, var(--fx-bg) 70%, transparent);
+              -webkit-mask: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+              mask: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
     .fx-nav { display: flex; }
     .fx-order { max-width: 420px; }
 
@@ -2541,7 +2555,7 @@
       grid-row: auto;
       min-height: 420px;
     }
-    .bento-info { padding: 1.5rem; }
+    .bento-info { padding: 4.25rem 1.5rem 1.5rem; } /* บนเผื่อที่ให้ .bento-ribbon */
     .bento-fish-title { font-size: 1.4rem; }
     .bento-card--spec, .bento-card--explore { padding: 1.5rem; }
   
@@ -2565,7 +2579,7 @@
     .stats-glass { padding: 1rem; }
     .stat-num { font-size: 1.5rem; }
     .bento-card--masterpiece { min-height: 380px; }
-    .bento-info { padding: 1.25rem; }
+    .bento-info { padding: 4.25rem 1.25rem 1.25rem; }
     .bento-fish-title { font-size: 1.25rem; }
     .bento-action-row { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
     .bento-btn-order { width: 100%; justify-content: center; }

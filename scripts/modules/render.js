@@ -200,6 +200,10 @@ export function renderFishGrid() {
   const available  = filteredData.filter(f => !isComingSoon(f));
   const comingSoon = filteredData.filter(f =>  isComingSoon(f));
 
+  // ตัวเลข "ชนิดปลาในร้าน" บนหน้าแรก นับจากข้อมูลจริง (ไม่ขึ้นกับคำค้นหา)
+  const speciesCount = document.getElementById('heroSpeciesCount');
+  if (speciesCount) speciesCount.textContent = fishData.filter(f => !isComingSoon(f)).length;
+
   // 3. แยก "พร้อมจำหน่าย" กับ "หมดสต็อก" ออกจากกัน แล้วเรียงลำดับภายในแต่ละกลุ่ม
   //    (สินค้าหมดจะไม่ปนอยู่กลางรายการอีก ไม่ว่าจะเลือกเรียงแบบไหน)
   const inStock  = sortFish(available.filter(f => f.stock > 0),   sortMode);

@@ -11,7 +11,6 @@ import { toggleTag }                               from './shared/tags.js';
 import { previewEditImage }                        from './shared/image.js';
 import { toggleLanguage, initLanguage }            from './shared/i18n.js';
 import { initAntigravityAnimations }               from './modules/animations.js';
-import { initMiniVirtualGlobe }                    from './modules/miniGlobe.js';
 import { initOceanHero }                           from './modules/oceanHero.js';
 
 window.setFishSort = setFishSort;
@@ -51,10 +50,25 @@ setTimeout(() => {
 
 window.toggleLanguage = toggleLanguage;
 
+// ลูกโลก 3D ใช้ three.js (ไฟล์ใหญ่) — โหลดเมื่อเลื่อนมาใกล้เท่านั้น ไม่ให้รายการปลาต้องรอ
+function loadMiniGlobeWhenNear() {
+  const host = document.getElementById('miniGlobeCanvasHost');
+  if (!host) return;
+
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    observer.disconnect();
+    import('./modules/miniGlobe.js')
+      .then(m => m.initMiniVirtualGlobe())
+      .catch(err => console.warn('โหลดลูกโลก 3D ไม่สำเร็จ:', err));
+  }, { rootMargin: '400px 0px' });
+  observer.observe(host);
+}
+
 // ── Init ──
 initLanguage();
 injectFishBackgrounds();
 initAntigravityAnimations();
-initMiniVirtualGlobe();
+loadMiniGlobeWhenNear();
 initOceanHero();
 loadFishFromDB();

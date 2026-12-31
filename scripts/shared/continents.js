@@ -26,7 +26,7 @@ export const CONTINENT_META = {
     river_basin_en: 'Amazon & Orinoco River Basins',
     river_basin_th: 'ลุ่มน้ำอเมซอนและโอริโนโก',
     water_params: 'pH 5.5 - 6.8 · 26 - 30°C · Blackwater',
-    hero_image: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1769794142260-c4115835231a?auto=format&fit=crop&w=900&q=80',
     description_en: 'The mighty Amazon and Orinoco basins represent the world epicenter of aquatic biodiversity — native home to Discus, Angelfish, Cardinal Tetras, and Plecos.',
     description_th: 'ลุ่มน้ำอเมซอนและโอริโนโก แหล่งรวมความหลากหลายทางชีวภาพของปลาสวยงามอันดับ 1 ของโลก เช่น ปอมปาดัวร์ เทวดา เตตร้า และซัคเกอร์'
   },
@@ -43,7 +43,7 @@ export const CONTINENT_META = {
     river_basin_en: 'Chao Phraya, Mekong & Sundaland Streams',
     river_basin_th: 'ลุ่มน้ำเจ้าพระยา แม่โขง และป่าพรุซุนดาแลนด์',
     water_params: 'pH 6.0 - 7.5 · 24 - 29°C · Tropical Streams',
-    hero_image: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1628128573898-262b312f707e?auto=format&fit=crop&w=900&q=80',
     description_en: 'Vast river deltas, peat swamps, and tropical stream networks hosting wild Bettas, Gouramis, Rasboras, Barbs, and legendary Asian Arowanas.',
     description_th: 'ลุ่มน้ำเขตร้อนอันอุดมสมบูรณ์ ต้นกำเนิดของปลากัด ปลากระดี่ ปลาซิว และปลามังกรอันทรงคุณค่า'
   },
@@ -60,7 +60,7 @@ export const CONTINENT_META = {
     river_basin_en: 'African Great Lakes & Congo Basin',
     river_basin_th: 'ทะเลสาบเกรตริฟต์และลุ่มน้ำคองโก',
     water_params: 'pH 7.8 - 8.6 · 24 - 28°C · Hard Alkaline Water',
-    hero_image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1789587870068-bf23efb65498?auto=format&fit=crop&w=900&q=80',
     description_en: 'The spectacular Great Rift Lakes (Malawi, Tanganyika, Victoria) famous for vibrant endemic Cichlids and rapid evolutionary adaptation.',
     description_th: 'ทะเลสาบน้ำจืดขนาดใหญ่และแม่น้ำสายสำคัญ ชุมทางของปลากลุ่มซิคลิิด (Cichlids) หลากสีสันและปลาคองโกเตตร้า'
   },
@@ -77,7 +77,7 @@ export const CONTINENT_META = {
     river_basin_en: 'Mississippi Drainage & Cenote Springs',
     river_basin_th: 'ลุ่มน้ำมิสซิสซิปปีและถ้ำน้ำจืดเซโนเต้',
     water_params: 'pH 7.0 - 8.2 · 20 - 26°C · Clear Mineral Spring',
-    hero_image: 'https://images.unsplash.com/photo-1437622368342-7a3d73a34c8f?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1721066799058-53bcf5c8b16a?auto=format&fit=crop&w=900&q=80',
     description_en: 'Diverse freshwater habitats from Appalachian creeks to Central American limestone cenotes, home to livebearers, gars, and flagfish.',
     description_th: 'ระบบนิเวศน้ำจืดตั้งแต่ลำธารหินปูนถึงเซโนเต้ในอเมริกากลาง แหล่งกำเนิดปลาสอด หางนกยูง และปลากลุ่มการ์'
   },
@@ -94,7 +94,7 @@ export const CONTINENT_META = {
     river_basin_en: 'Danube, Rhine & Alpine Lake Systems',
     river_basin_th: 'ลุ่มน้ำดานูบ ไรน์ และทะเลสาบอัลไพน์',
     water_params: 'pH 6.8 - 7.6 · 16 - 22°C · Cold Mountain Stream',
-    hero_image: 'https://images.unsplash.com/photo-1498084393753-b411b2d26b34?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1660895870461-a836aa1a1148?auto=format&fit=crop&w=900&q=80',
     description_en: 'Temperate river networks and cold glacial lakes preserving ancient Sturgeons, European loaches, minnows, and endemic killifish.',
     description_th: 'แม่น้ำและทะเลสาบเขตหนาว แหล่งรวมพันธุ์ปลาน้ำเย็น สเตอร์เจียน และปลาน้ำจืดพื้นถิ่นยุโรป'
   },
@@ -111,7 +111,7 @@ export const CONTINENT_META = {
     river_basin_en: 'Queensland Rainforest Streams & New Guinea Lakes',
     river_basin_th: 'ลำธารป่าฝนควีนส์แลนด์และทะเลสาบนิวกินี',
     water_params: 'pH 6.5 - 7.5 · 23 - 28°C · Crystal Clear Stream',
-    hero_image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=80',
+    hero_image: 'https://images.unsplash.com/photo-1668314832395-484e51f0c1cf?auto=format&fit=crop&w=900&q=80',
     description_en: 'Isolated crystal streams and ancient rainforest rivers of Australia and Papua, renowned for iridescent Rainbowfish and freshwater gobies.',
     description_th: 'แหล่งน้ำบริสุทธิ์ของออสเตรเลียและนิวกินี ถิ่นกำเนิดของปลากลุ่มเรนโบว์ (Rainbowfish) เกล็ดสะท้อนแสงแวววาว'
   }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <link rel="icon" href="images/logo.png" type="image/png">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Awesome Aqua — จำหน่ายปลาสวยงามและความรู้</title>
+  <title data-i18n="docTitle">Awesome Aqua — จำหน่ายปลาสวยงามและความรู้</title>
 
   <meta name="description" content="Awesome Aqua ร้านปลาสวยงามคุณภาพดี คัดสรรปลาน้ำจืด-น้ำเค็มพร้อมข้อมูลครบ สั่งซื้อง่ายผ่าน Messenger ได้ทันที">
   <link rel="canonical" href="https://awesome-aqua.vercel.app/">
@@ -26,13 +26,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://vfihczafjrkcyncnosgj.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="supabase.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm">
+  <link rel="modulepreload" href="scripts/modules/render.js">
   <link rel="dns-prefetch" href="https://unpkg.com">
 
   <!-- Google Fonts: Plus Jakarta Sans (Modern Geometric Hero), Jost, Cormorant, Thai fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Outfit:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <!-- โหลดฟอนต์แบบไม่บล็อกหน้า (ขึ้นฟอนต์สำรองก่อน แล้วสลับเมื่อโหลดเสร็จ) -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Outfit:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Outfit:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="ads.css">
-  <script src="https://unpkg.com/@phosphor-icons/web" defer></script>
+  <script src="https://unpkg.com/@phosphor-icons/web" async></script>
 </head>
 <body>
 
@@ -89,6 +95,16 @@
   </div>
 </div>
 
+<script>
+  // กันหน้าโหลดค้าง: ทำงานทันทีโดยไม่ต้องรอไฟล์ module โหลดครบ (ตัวจับเวลาใน animations.js เริ่มนับหลังจากนั้น)
+  setTimeout(function () {
+    var loader = document.getElementById('global-loader');
+    if (loader) loader.classList.add('hidden');
+    // ข้อความ hero รอ JS มาเปิดให้เห็น ถ้า JS ยังไม่มาให้โชว์ไปก่อน
+    document.querySelectorAll('.hero-cinematic .fade-up').forEach(function (el) { el.classList.add('visible'); });
+  }, 3500);
+</script>
+
 <!-- ========== NAVBAR ========== -->
 <nav>
   <a href="index.html" class="logo" style="text-decoration:none;">Awesome <span>Aqua</span></a>
@@ -104,7 +120,7 @@
       <span class="lang-opt opt-en">EN</span>
     </button>
   </div>
-  <button class="hamburger" onclick="toggleMobile()">
+  <button class="hamburger" onclick="toggleMobile()" aria-label="เมนู / Menu" aria-expanded="false" aria-controls="mobileMenu">
     <span></span><span></span><span></span>
   </button>
 </nav>
@@ -181,7 +197,7 @@
 
         <button class="btn-glass-secondary cinematic-btn-chat" onclick="openMessenger()">
           <i class="ph ph-chat-circle-dots"></i>
-          <span>สอบถามในแชท</span>
+          <span data-i18n="heroChat">สอบถามในแชท</span>
         </button>
       </div>
     </div>
@@ -190,7 +206,7 @@
     <div class="cinematic-hero-right fade-up">
       <div class="cinematic-stat-item">
         <span class="stat-category-lbl" data-i18n="bentoCollectorLabel">CURATED SPECIES</span>
-        <div class="stat-number-val">20+</div>
+        <div class="stat-number-val" id="heroSpeciesCount">–</div>
         <span class="stat-detail-lbl" data-i18n="statTypesLabel">ชนิดปลาในร้าน</span>
         <div class="stat-accent-bar"></div>
       </div>
@@ -198,7 +214,7 @@
       <div class="cinematic-stat-item cinematic-stat-item--link" onclick="window.location.href='aqua-world.html'" role="button" tabindex="0" title="สำรวจ Aqua World">
         <span class="stat-category-lbl">GLOBAL HABITATS</span>
         <div class="stat-number-val">50+</div>
-        <span class="stat-detail-lbl">ถิ่นกำเนิดทั่วโลก</span>
+        <span class="stat-detail-lbl" data-i18n="statHabitatsLabel">ถิ่นกำเนิดทั่วโลก</span>
         <div class="stat-accent-bar"></div>
       </div>
     </div>
@@ -262,7 +278,7 @@
           <span class="metric-lbl" data-i18n="bentoTempLabel">อุณหภูมิควบคุม</span>
         </div>
         <div class="bento-metric-item">
-          <span class="metric-num">14 วัน</span>
+          <span class="metric-num" data-i18n="bentoQuarantineDays">14 วัน</span>
           <span class="metric-lbl" data-i18n="bentoQuarantineLabel">ระยะเวลากักโรค</span>
         </div>
       </div>
@@ -308,7 +324,7 @@
         <div class="mini-globe-hud-ring mini-globe-hud-ring--outer"></div>
         <div class="mini-globe-badge">
           <i class="ph-fill ph-globe-hemisphere-west"></i>
-          <span>3D VIRTUAL EARTH · ลากเพื่อหมุน</span>
+          <span data-i18n="miniGlobeBadge">3D VIRTUAL EARTH · ลากเพื่อหมุน</span>
         </div>
       </div>
     </div>
@@ -517,8 +533,8 @@
       <a href="#fish" data-i18n="navFish">ปลาทั้งหมด</a>
       <a href="aqua-world.html" data-i18n="navAquaWorld">Aqua World</a>
       <a href="#about" data-i18n="navAbout">เกี่ยวกับเรา</a>
-      <a href="privacy.html">นโยบายความเป็นส่วนตัว</a>
-      <a href="terms.html">ข้อกำหนดการใช้บริการ</a>
+      <a href="privacy.html" data-i18n="footerPrivacy">นโยบายความเป็นส่วนตัว</a>
+      <a href="terms.html" data-i18n="footerTerms">ข้อกำหนดการใช้บริการ</a>
     </div>
     <p class="footer-copy">© 2025 Awesome Aqua. All rights reserved.</p>
   </div>
@@ -528,7 +544,7 @@
 <!-- ========== MODAL รายละเอียดปลา ========== -->
 <div class="modal-overlay" id="fishModal" onclick="closeFishModalOutside(event)">
   <div class="modal">
-    <button class="modal-close" onclick="closeFishModal()"><i class="ph ph-x"></i></button>
+    <button class="modal-close" onclick="closeFishModal()" aria-label="ปิด / Close"><i class="ph ph-x"></i></button>
     <div class="fish-detail-body" id="fishDetailContent"></div>
   </div>
 </div>
@@ -536,7 +552,7 @@
 <!-- ========== MODAL Coming Soon ========== -->
 <div class="modal-overlay" id="csModal" onclick="closeCsModalOutside(event)">
   <div class="modal">
-    <button class="modal-close" onclick="closeCsModal()"><i class="ph ph-x"></i></button>
+    <button class="modal-close" onclick="closeCsModal()" aria-label="ปิด / Close"><i class="ph ph-x"></i></button>
     <div class="fish-detail-body" id="csModalContent"></div>
   </div>
 </div>

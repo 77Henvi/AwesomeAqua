@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <link rel="icon" href="images/logo.png" type="image/png">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aqua World — สำรวจถิ่นกำเนิดปลาสวยงามทั่วโลก | Awesome Aqua</title>
+  <title data-i18n="docTitleAquaWorld">Aqua World — สำรวจถิ่นกำเนิดปลาสวยงามทั่วโลก | Awesome Aqua</title>
 
   <meta name="description" content="ร่วมเดินทางสำรวจสายพันธุ์ปลาสวยงามตามแหล่งกำเนิดและลุ่มน้ำธรรมชาติทั่วโลก กับ Awesome Aqua">
   <link rel="canonical" href="https://awesome-aqua.vercel.app/aqua-world.html">
@@ -21,13 +21,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://vfihczafjrkcyncnosgj.supabase.co" crossorigin>
   <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="supabase.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm">
   <link rel="dns-prefetch" href="https://unpkg.com">
   <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
 
   <!-- Fonts & Styles -->
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
-  <script src="https://unpkg.com/@phosphor-icons/web" defer></script>
+  <!-- โหลดฟอนต์แบบไม่บล็อกหน้า (ขึ้นฟอนต์สำรองก่อน แล้วสลับเมื่อโหลดเสร็จ) -->
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script src="https://unpkg.com/@phosphor-icons/web" async></script>
 </head>
 <body class="aqua-world-body">
 
@@ -84,6 +89,14 @@
   </div>
 </div>
 
+<script>
+  // กันหน้าโหลดค้าง: ทำงานทันทีโดยไม่ต้องรอไฟล์ module โหลดครบ (ตัวจับเวลาใน animations.js เริ่มนับหลังจากนั้น)
+  setTimeout(function () {
+    var loader = document.getElementById('global-loader');
+    if (loader) loader.classList.add('hidden');
+  }, 3500);
+</script>
+
 <!-- ========== NAVBAR ========== -->
 <nav>
   <a href="index.html" class="logo" style="text-decoration:none;">Awesome <span>Aqua</span></a>
@@ -99,7 +112,7 @@
       <span class="lang-opt opt-en">EN</span>
     </button>
   </div>
-  <button class="hamburger" onclick="toggleMobile()">
+  <button class="hamburger" onclick="toggleMobile()" aria-label="เมนู / Menu" aria-expanded="false" aria-controls="mobileMenu">
     <span></span><span></span><span></span>
   </button>
 </nav>

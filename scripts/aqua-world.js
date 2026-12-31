@@ -8,7 +8,6 @@ import { supabase } from '../supabase.js';
 import { CONTINENTS, CONTINENT_META, normalizeContinent, filterFishByContinent, countSpeciesByContinent, formatContinentName } from './shared/continents.js';
 import { toggleLanguage, initLanguage } from './shared/i18n.js';
 import { toggleMobile, storeEmpty } from './shared/utils.js';
-import { InteractiveGlobe } from './modules/globe.js';
 import { openFishDetail, closeFishModal, closeFishModalOutside } from './modules/fishModal.js';
 import { initCard3DTilt, initCinematicLoader } from './modules/animations.js';
 
@@ -277,9 +276,9 @@ async function initAquaWorld() {
   const initialContinent = getInitialContinentFromURL();
   currentContinent = initialContinent;
 
-  if (globeContainer) {
+  const mountGlobe = ({ InteractiveGlobe }) => {
     globeInstance = new InteractiveGlobe(globeContainer, {
-      initialContinent,
+      initialContinent: currentContinent, // ผู้ใช้อาจเลือกทวีปอื่นไปแล้วระหว่างรอลูกโลกโหลด
       onContinentSelect: (continent) => {
         window.selectContinent(continent, true);
       },
@@ -297,7 +296,7 @@ async function initAquaWorld() {
         }
       }
     });
-  }
+  };
 
   renderHabitatScrubber();
   renderEditorialPanel();
@@ -314,6 +313,15 @@ async function initAquaWorld() {
   }
 
   window.hideLoader();
+
+  // ลูกโลกใช้ three.js (ไฟล์ใหญ่) — โหลดหลังข้อมูลขึ้นแล้ว ไม่ให้ทั้งหน้าต้องรอ
+  // การสร้างลูกโลกกิน CPU หนัก จึงเว้นให้หน้าโหลดเฟดหายก่อน
+  if (globeContainer) {
+    const loaderFade = new Promise(resolve => setTimeout(resolve, 600));
+    Promise.all([import('./modules/globe.js'), loaderFade])
+      .then(([globeModule]) => mountGlobe(globeModule))
+      .catch(err => console.error('โหลดลูกโลก 3D ไม่สำเร็จ:', err));
+  }
 }
 
 // Re-render when language changes

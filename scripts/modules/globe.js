@@ -604,6 +604,8 @@ export class InteractiveGlobe {
       this.cloudMesh.rotation.x = Math.sin(timestamp * 0.0002) * 0.01;
     }
 
+    // ขนาดวงแหวนอิงระยะกล้อง ให้เห็นเท่าเดิมทุกระดับซูม และไม่ใหญ่จนบังทวีป
+    const markerScale = THREE.MathUtils.clamp((this.camDistance - this.globeRadius) * 0.04, 0.14, 0.8);
     const radarScale = 1.0 + (Math.sin(timestamp * 0.004) * 0.5 + 0.5) * 0.8;
     const radarOpacity = Math.max(0.1, 0.75 - (Math.sin(timestamp * 0.004) * 0.5 + 0.5) * 0.65);
 
@@ -612,15 +614,16 @@ export class InteractiveGlobe {
       const isHovered = this.hoveredContinent === spot.continent;
 
       if (spot.radarRing) {
-        spot.radarRing.scale.set(radarScale, radarScale, radarScale);
+        spot.radarRing.scale.setScalar(radarScale * markerScale);
         spot.radarRing.material.opacity = isSelected || isHovered ? radarOpacity * 1.3 : radarOpacity * 0.7;
       }
 
+      spot.innerRing.scale.setScalar(markerScale);
       if (isSelected || isHovered) {
-        spot.dot.scale.set(1.4, 1.4, 1.4);
+        spot.dot.scale.setScalar(1.4 * markerScale);
         spot.innerRing.material.opacity = 1.0;
       } else {
-        spot.dot.scale.set(1.0, 1.0, 1.0);
+        spot.dot.scale.setScalar(markerScale);
         spot.innerRing.material.opacity = 0.5;
       }
     }
