@@ -21,12 +21,12 @@ const LEVEL_EN = { 'มือใหม่': 'Beginner', 'ปานกลาง':
 const TXT = {
   th: { specs: 'ข้อมูลจำเพาะ', size: 'ขนาด', level: 'ระดับการเลี้ยง', stock: 'สต็อก', price: 'ราคา',
         details: 'รายละเอียด', similar: 'ปลาที่คล้ายกัน', next: 'ถัดไป', prev: 'ก่อนหน้า', close: 'ปิด',
-        order: 'สั่งซื้อผ่าน Messenger', sold: 'หมดสต็อก', inch: 'นิ้ว', out: 'หมดแล้ว',
+        order: 'สั่งซื้อผ่าน Messenger', notify: 'แจ้งเมื่อมีของ', inch: 'นิ้ว', out: 'หมดแล้ว',
         origin: 'แหล่งกำเนิด', exploreOnAquaWorld: 'ดูบนแผนที่โลก Aqua World',
         low: n => `เหลือ ${n} ตัว`, ok: n => `${n} ตัว` },
   en: { specs: 'Specifications', size: 'Size', level: 'Care level', stock: 'Stock', price: 'Price',
         details: 'Details', similar: 'Similar species', next: 'Next', prev: 'Previous', close: 'Close',
-        order: 'Order via Messenger', sold: 'Out of stock', inch: 'in', out: 'Out of stock',
+        order: 'Order via Messenger', notify: 'Notify me when in stock', inch: 'in', out: 'Out of stock',
         origin: 'Origin', exploreOnAquaWorld: 'Explore on Aqua World',
         low: n => `Only ${n} left`, ok: n => `${n} in stock` }
 };
@@ -186,7 +186,7 @@ function template(f, m) {
             <button type="button" class="fx-iconbtn" data-fx="next" aria-label="${esc(t.next)}"><i class="ph ph-caret-right" aria-hidden="true"></i></button></div>` : ''}
           ${m.stock > 0
             ? `<button type="button" class="fx-order" data-fx="order"><span class="fx-order-ic">${MESSENGER_ICON(20)}</span><span class="fx-order-tx">${esc(t.order)}</span><i class="ph ph-caret-double-right fx-order-arrow" aria-hidden="true"></i></button>`
-            : `<button type="button" class="fx-order is-disabled" disabled>${esc(t.sold)}</button>`}
+            : `<button type="button" class="fx-order fx-order--notify" data-fx="order"><i class="ph ph-bell" aria-hidden="true"></i><span>${esc(t.notify)}</span></button>`}
         </div>
       </div>
     </div>

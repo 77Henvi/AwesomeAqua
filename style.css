@@ -126,6 +126,16 @@
   }
   .btn-messenger:hover { filter: brightness(1.08); transform: translateY(-1px); }
   .btn-messenger svg { flex-shrink: 0; }
+
+  /* ปลาหมดสต็อก: พาไปแชทเพื่อสมัครแจ้งเตือน */
+  .btn-notify {
+    width: 100%; min-height: 40px; padding: .5rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    background: transparent; color: #0f5f66; border: 1.5px solid #0f5f66; border-radius: var(--radius-sm);
+    font: inherit; font-size: .88rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .2s, color .2s;
+  }
+  .btn-notify:hover { background: #0f5f66; color: #fff; }
+  @media (max-width: 350px) { .btn-notify i { display: none; } }
   
   
   
@@ -1197,7 +1207,7 @@
   .fx-order-ic { width: 44px; height: 44px; border-radius: 50%; background: #062a31; display: inline-flex; align-items: center; justify-content: center; flex: none; }
   .fx-order-tx { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fx-order-arrow { margin-right: 1rem; opacity: .7; }
-  .fx-order.is-disabled { justify-content: center; background: rgba(255,255,255,.1); color: var(--fx-mut); cursor: not-allowed; padding: .35rem 1.2rem; }
+  .fx-order--notify { justify-content: center; background: rgba(6,42,49,.92); color: var(--fx-acc); box-shadow: inset 0 0 0 1.5px var(--fx-acc); padding: .35rem 1.2rem; }
 
   .fx-rail, .fx-bar { display: none; }
 

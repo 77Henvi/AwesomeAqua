@@ -84,6 +84,7 @@ function _availableCard(f) {
   const txtUnit = isEn ? 'pcs' : 'ตัว';
   const txtOrder = isEn ? 'Order' : 'สั่งซื้อ';
   const txtOut = isEn ? 'Out of stock' : 'หมดสต็อก';
+  const txtNotify = isEn ? 'Notify me' : 'แจ้งเมื่อมีของ';
   const txtEmpty = isEn ? '<i class="ph ph-x-circle"></i> Out' : '<i class="ph ph-x-circle"></i> หมด';
 
   const sales = describeSales(f, isEn);
@@ -123,7 +124,10 @@ function _availableCard(f) {
                onclick="event.stopPropagation(); openMessenger('${f.id}')">
                ${MESSENGER_ICON(16)} <span>${txtOrder}</span>
              </button>`
-          : `<button class="btn" style="width:100%;background:#f3f4f6;color:#9ca3af;cursor:not-allowed" disabled>${txtOut}</button>`
+          : `<button class="btn-notify"
+               onclick="event.stopPropagation(); openMessenger('${f.id}')">
+               <i class="ph ph-bell" aria-hidden="true"></i> <span>${txtNotify}</span>
+             </button>`
         }
       </div>
     </div>`;
