@@ -8,57 +8,6 @@ const isReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce
 const isDesktopPointer = () => window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 768;
 
 // ══════════════════════════════════════════════════════════════
-// 0. CINEMATIC BIOLUMINESCENT AQUATIC LOADER CONTROLLER
-// ══════════════════════════════════════════════════════════════
-let loaderCurrentPercent = 0;
-let loaderTargetPercent = 88;
-let loaderAnimationId = null;
-let isLoaderHiding = false;
-
-export function initCinematicLoader() {
-  const loader = document.getElementById('global-loader');
-  if (!loader) return;
-
-  const bar = document.getElementById('loaderProgressBar');
-  const percentText = document.getElementById('loaderPercent');
-
-  function updateLoaderProgress() {
-    if (!loader || loader.classList.contains('hidden')) return;
-
-    // Smooth physics lerp
-    const ease = isLoaderHiding ? 0.22 : 0.06;
-    loaderCurrentPercent += (loaderTargetPercent - loaderCurrentPercent) * ease;
-
-    if (bar) bar.style.width = `${loaderCurrentPercent.toFixed(1)}%`;
-    if (percentText) percentText.textContent = `${Math.min(100, Math.round(loaderCurrentPercent))}%`;
-
-    if (isLoaderHiding && loaderCurrentPercent >= 99.2) {
-      if (bar) bar.style.width = '100%';
-      if (percentText) percentText.textContent = '100%';
-      setTimeout(() => {
-        loader.classList.add('hidden');
-      }, 160);
-      return;
-    }
-
-    loaderAnimationId = requestAnimationFrame(updateLoaderProgress);
-  }
-
-  loaderAnimationId = requestAnimationFrame(updateLoaderProgress);
-
-  // Global smooth hideLoader hook
-  window.hideLoader = function() {
-    isLoaderHiding = true;
-    loaderTargetPercent = 100;
-  };
-
-  // Safe timeout fallback
-  setTimeout(() => {
-    if (window.hideLoader) window.hideLoader();
-  }, 3500);
-}
-
-// ══════════════════════════════════════════════════════════════
 // 1. 3D MAGNETIC TILT & SPECULAR LIGHT GLARE PHYSICS
 // ══════════════════════════════════════════════════════════════
 const activeTiltCards = new WeakSet();
@@ -66,7 +15,7 @@ const activeTiltCards = new WeakSet();
 export function initCard3DTilt() {
   if (isReducedMotion() || !isDesktopPointer()) return;
 
-  const selector = '.bento-card, .fish-card:not(.is-skeleton), .stats-glass, .about-value-card, .social-card';
+  const selector = '.fish-card:not(.is-skeleton), .stats-glass, .about-value-card, .social-card';
   const cards = document.querySelectorAll(selector);
 
   cards.forEach(card => {
@@ -91,8 +40,7 @@ export function initCard3DTilt() {
     let targetRotateY = 0;
     let isHovered = false;
 
-    const maxTilt = card.classList.contains('bento-card--masterpiece') ? 6 :
-                    card.classList.contains('stats-glass') ? 5 : 8;
+    const maxTilt = card.classList.contains('stats-glass') ? 5 : 8;
 
     function updateTransform() {
       if (!isHovered && Math.abs(currentRotateX) < 0.05 && Math.abs(currentRotateY) < 0.05) {
@@ -325,7 +273,7 @@ export function initCountUpObserver() {
 // ══════════════════════════════════════════════════════════════
 export function initLiquidRipple() {
   document.addEventListener('click', (e) => {
-    const target = e.target.closest('.btn, .bento-btn-order, .chip, .lang-toggle-btn, .social-card, .bento-card--explore');
+    const target = e.target.closest('.btn, .bento-btn-order, .chip, .lang-toggle-btn, .social-card');
     if (!target) return;
 
     const rect = target.getBoundingClientRect();
@@ -448,7 +396,6 @@ export function initKineticScrollReveal() {
 // MASTER INITIALIZER
 // ══════════════════════════════════════════════════════════════
 export function initAntigravityAnimations() {
-  initCinematicLoader();
   initCard3DTilt();
   initInteractiveBubbles();
   initCountUpObserver();

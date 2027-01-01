@@ -36,74 +36,33 @@
   <!-- โหลดฟอนต์แบบไม่บล็อกหน้า (ขึ้นฟอนต์สำรองก่อน แล้วสลับเมื่อโหลดเสร็จ) -->
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Outfit:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800;900&family=Outfit:wght@600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600;700&family=Playfair+Display:wght@700&family=Noto+Serif+Thai:wght@600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="modulepreload" href="scripts/modules/intro.js">
+  <link rel="modulepreload" href="scripts/shared/tank.js">
+  <link rel="modulepreload" href="scripts/shared/fish3d.js">
+  <link rel="preload" as="image" href="images/tank-tall.webp" media="(max-aspect-ratio: 999/1000)">
+  <link rel="preload" as="image" href="images/tank-wide.webp" media="(min-aspect-ratio: 1/1)">
   <link rel="stylesheet" href="ads.css">
   <script src="https://unpkg.com/@phosphor-icons/web" async></script>
 </head>
 <body>
 
-<div id="global-loader" class="global-loader" aria-label="Loading Awesome Aqua">
-  <div class="loader-backdrop">
-    <div class="loader-aurora"></div>
-    <div class="loader-particles">
-      <span class="l-particle p1"></span>
-      <span class="l-particle p2"></span>
-      <span class="l-particle p3"></span>
-      <span class="l-particle p4"></span>
-      <span class="l-particle p5"></span>
-      <span class="l-particle p6"></span>
-      <span class="l-particle p7"></span>
-      <span class="l-particle p8"></span>
-    </div>
-  </div>
-
-  <div class="loader-content">
-    <div class="loader-portal">
-      <div class="portal-ring portal-ring--outer"></div>
-      <div class="portal-ring portal-ring--mid"></div>
-      <div class="portal-ring portal-ring--pulse"></div>
-      
-      <div class="portal-sonar sonar-1"></div>
-      <div class="portal-sonar sonar-2"></div>
-      <div class="portal-sonar sonar-3"></div>
-
-      <div class="portal-core">
-        <div class="portal-core-glow"></div>
-        <img src="images/logo.png" alt="Awesome Aqua Logo" class="loader-logo-img">
-      </div>
-    </div>
-
-    <div class="loader-brand-wrap">
-      <h1 class="loader-brand">Awesome <span>Aqua</span></h1>
-      <div class="loader-tagline">
-        <span class="loader-sparkle">✦</span>
-        <span class="loader-status-text" data-i18n="loaderText">กำลังเตรียมระบบนิเวศใต้น้ำ...</span>
-        <span class="loader-sparkle">✦</span>
-      </div>
-    </div>
-
-    <div class="loader-progress-box">
-      <div class="loader-progress-track">
-        <div class="loader-progress-bar" id="loaderProgressBar"></div>
-        <div class="loader-progress-glow"></div>
-      </div>
-      <div class="loader-meta-row">
-        <span class="loader-sub-status">AQUATIC ECOSYSTEM READY</span>
-        <span class="loader-percent" id="loaderPercent">0%</span>
-      </div>
-    </div>
-  </div>
+<div id="global-loader" class="global-loader" role="status" aria-label="Awesome Aqua">
+  <p class="intro-wait" data-i18n="loaderText">กำลังเตรียมน้ำเข้าตู้...</p>
+  <p class="intro-name" data-i18n="introQuote">“ปลาเจ๋งๆ<br/>ต้องเราเท่านั้น”<small>- ฟีฟ่า คนชนตู้ปลา</small></p>
+  <button type="button" class="intro-skip" data-i18n="introSkip">ข้าม</button>
 </div>
-
 <script>
-  // กันหน้าโหลดค้าง: ทำงานทันทีโดยไม่ต้องรอไฟล์ module โหลดครบ (ตัวจับเวลาใน animations.js เริ่มนับหลังจากนั้น)
+  // หน้าเปิดเว็บ (scripts/modules/intro.js) คุมเองเมื่อโหลดมาแล้ว ถ้าไฟล์มาไม่ถึงใน 3.5 วินาที ให้เปิดเว็บเลย
+  document.documentElement.classList.add('intro-on', 'intro-hold', 'intro-rest');
   setTimeout(function () {
-    var loader = document.getElementById('global-loader');
-    if (loader) loader.classList.add('hidden');
-    // ข้อความ hero รอ JS มาเปิดให้เห็น ถ้า JS ยังไม่มาให้โชว์ไปก่อน
+    if (window.introStarted) return;
+    document.documentElement.classList.remove('intro-on', 'intro-hold', 'intro-rest');
+    document.getElementById('global-loader').classList.add('hidden');
     document.querySelectorAll('.hero-cinematic .fade-up').forEach(function (el) { el.classList.add('visible'); });
   }, 3500);
 </script>
+<script type="module" src="scripts/modules/intro.js" async></script>
 
 <!-- ========== NAVBAR ========== -->
 <nav>
@@ -156,11 +115,11 @@
     <div class="cinematic-water-vignette"></div>
   </div>
 
-  <!-- Giant Majestic Store Logo Visual (Right Side Floating) -->
+  <!-- ปลาเทวดาอัลตั้ม 3D (ขวา) — ภาพนิ่งแสดงก่อน แล้ว heroAltum.js วางโมเดลทับ -->
   <div class="cinematic-creature-stage" id="cinematicCreatureStage">
     <div class="cinematic-creature-glow"></div>
     <div class="cinematic-creature-wrap" id="cinematicCreatureWrap">
-      <img src="images/logo.png" alt="Awesome Aqua Brand Logo" class="cinematic-logo-img" id="heroCreatureImg">
+      <img src="images/altum-still.webp" alt="ปลาเทวดาอัลตั้ม" class="hero-altum-still" id="heroCreatureImg" fetchpriority="high">
     </div>
   </div>
 
@@ -229,103 +188,44 @@
       <h2 class="section-title" data-i18n="bentoTitle">Curated Masterpieces</h2>
       <p class="section-sub" data-i18n="bentoSub">คัดสรรสายพันธุ์โดดเด่นประจำสัปดาห์ สมบูรณ์แบบทั้งสรีระและสีสัน</p>
     </div>
-    <div class="bento-header-badge">
-      <span class="live-dot"></span> <span data-i18n="bentoLiveBadge">Weekly Live Selection</span>
-    </div>
   </div>
 
-  <div class="bento-grid fade-up">
-    <!-- Bento Item 1: Masterpiece Hero (Large Card) -->
-    <div class="bento-card bento-card--masterpiece" id="bentoFeaturedCard">
-      <div class="bento-card-glass"></div>
-      <div class="bento-ribbon"><i class="ph-fill ph-crown"></i> <span data-i18n="bentoRibbon">Masterpiece of the Week</span></div>
-      <div class="bento-visual">
-        <img src="images/fish7.jpg" alt="Masterpiece Selection" id="bentoFeaturedImg" class="bento-img">
-        <div class="bento-overlay"></div>
-      </div>
-      <div class="bento-info">
-        <div class="bento-tag-row">
-          <span class="bento-chip" data-i18n="bentoChipGrade">เกรดคัดพิเศษ</span>
-          <span class="bento-chip bento-chip--glow"><i class="ph ph-check-circle"></i> <span data-i18n="bentoChipQuarantine">ผ่านการพักน้ำ 100%</span></span>
-        </div>
-        <h3 class="bento-fish-title" id="bentoFeaturedName" data-i18n="bentoDefaultName">ปลาสวยงามคัดเกรดพิเศษ</h3>
-        <p class="bento-fish-desc" id="bentoFeaturedDesc" data-i18n="bentoDefaultDesc">ผ่านการคัดสรรสรีระและเกล็ดเงางาม แข็งแรง กินเก่ง พร้อมจัดส่งด้วยระบบความปลอดภัยสูง</p>
-        <div class="bento-action-row">
-          <div class="bento-price-block">
-            <span class="bento-price-label" data-i18n="bentoPriceLabel">ช่วงราคา</span>
-            <div class="bento-price-val" id="bentoFeaturedPrice">฿850 – ฿1,800</div>
-          </div>
-          <button class="btn-messenger bento-btn-order" onclick="openMessenger()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M12 2C6.477 2 2 6.145 2 11.243c0 2.913 1.454 5.512 3.726 7.21V22l3.405-1.87c.909.252 1.871.388 2.869.388 5.523 0 10-4.145 10-9.243C22 6.145 17.523 2 12 2zm1.008 12.443l-2.55-2.72-4.977 2.72 5.475-5.814 2.612 2.72 4.914-2.72-5.474 5.814z"/></svg>
-            <span data-i18n="bentoOrderBtn">ทักแชทสั่งซื้อ</span>
-          </button>
-        </div>
-      </div>
+  <div class="spot fade-up">
+    <div class="spot-panel">
+      <button type="button" class="spot-photo" id="spotPhoto"></button>
+      <div class="spot-info" id="spotInfo"></div>
     </div>
-
-    <!-- Bento Item 2: Aquarium Craft / Water Specs -->
-    <div class="bento-card bento-card--spec">
-      <div class="bento-card-glass"></div>
-      <div class="bento-card-top">
-        <div class="bento-icon-box"><i class="ph ph-drop-half-bottom"></i></div>
-        <span class="bento-mini-label" data-i18n="bentoWaterCraftLabel">Water Craft</span>
-      </div>
-      <h4 data-i18n="bentoWaterTitle">ระบบพักน้ำมาตรฐานสูง</h4>
-      <p data-i18n="bentoWaterDesc">ควบคุมสภาพแวดล้อมด้วยจุลินทรีย์บริสุทธิ์ ค่า pH 6.8 - 7.5 เสถียรสูง ปราศจากเชื้อและปรสิต</p>
-      <div class="bento-metrics">
-        <div class="bento-metric-item">
-          <span class="metric-num">26–28°C</span>
-          <span class="metric-lbl" data-i18n="bentoTempLabel">อุณหภูมิควบคุม</span>
-        </div>
-        <div class="bento-metric-item">
-          <span class="metric-num" data-i18n="bentoQuarantineDays">14 วัน</span>
-          <span class="metric-lbl" data-i18n="bentoQuarantineLabel">ระยะเวลากักโรค</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Bento Item 3: Collector's Insight / Direct Explore -->
-    <div class="bento-card bento-card--explore" onclick="scrollToSection('#fish')">
-      <div class="bento-card-glass"></div>
-      <div class="bento-card-top">
-        <div class="bento-icon-box"><i class="ph ph-seal-check"></i></div>
-        <span class="bento-mini-label" data-i18n="bentoCollectorLabel">Collector's Choice</span>
-      </div>
-      <h4 data-i18n="bentoCollectorTitle">คัดสรรเฉพาะสายพันธุ์หายาก</h4>
-      <p data-i18n="bentoCollectorDesc">อัปเดตสต็อกปลาใหม่และสายพันธุ์นำเข้าทุกสัปดาห์ พร้อมคำแนะนำจัดตู้ปลาเฉพาะบุคคล</p>
-      <div class="bento-explore-cta">
-        <span data-i18n="bentoExploreCta">ดูคอลเลกชันทั้งหมด</span>
-        <div class="explore-circle"><i class="ph ph-arrow-down-right"></i></div>
-      </div>
+    <div class="spot-thumbs" id="spotThumbs"></div>
+    <div class="spot-care">
+      <span><span data-i18n="bentoQuarantineLabel">ระยะเวลากักโรค</span> <b data-i18n="bentoQuarantineDays">1 สัปดาห์</b></span>
+      <span><span data-i18n="bentoTempLabel">อุณหภูมิควบคุม</span> <b>27–29°C</b></span>
+      <a href="#fish" data-i18n="bentoExploreCta">ดูปลาทั้งหมด</a>
     </div>
   </div>
 </section>
 
 <!-- ========== AQUA WORLD DISCOVERY ENTRY ========== -->
 <section id="aquaWorldDiscovery" class="aqua-discovery-section">
-  <div class="aqua-discovery-card fade-up">
-    <div class="aqua-discovery-glow"></div>
+  <div class="aqua-discovery-card fade-up" id="aquaDiscoveryCard">
+    <picture class="aqua-space" aria-hidden="true">
+      <source media="(max-width: 900px)" srcset="images/space-tall.webp" width="860" height="1910">
+      <img src="images/space-wide.webp" alt="" width="1920" height="1094" loading="lazy" decoding="async">
+    </picture>
     <div class="aqua-discovery-content">
       <div class="section-tag section-tag--ocean" data-i18n="aquaWorldTag"><i class="ph-bold ph-globe-hemisphere-west"></i> AQUA WORLD</div>
       <h2 class="aqua-discovery-title" data-i18n="aquaWorldDiscoveryTitle">ปลาของคุณมีถิ่นกำเนิดจากที่ไหน?</h2>
       <p class="aqua-discovery-sub" data-i18n="aquaWorldDiscoverySub">ร่วมสำรวจสายพันธุ์ปลาสวยงามตามแหล่งกำเนิดและทวีปทั่วโลก ค้นพบเรื่องราวลุ่มน้ำธรรมชาติ</p>
+      <div class="aqua-continents" id="aquaContinents"></div>
       <div class="aqua-discovery-actions">
-        <a href="aqua-world.html" class="btn btn-primary aqua-discovery-btn">
+        <a href="aqua-world.html" class="btn btn-primary aqua-discovery-btn" id="aquaExploreLink">
           <i class="ph-bold ph-compass"></i>
           <span data-i18n="exploreWorld">สำรวจ Aqua World</span>
         </a>
       </div>
     </div>
     <div class="aqua-discovery-visual" id="miniGlobeVisual">
-      <div class="mini-globe-3d-wrap" id="miniGlobeContainer" onclick="window.location.href='aqua-world.html'" title="คลิกเพื่อสำรวจ Aqua World เต็มจอ" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){window.location.href='aqua-world.html'}">
+      <div class="mini-globe-3d-wrap" id="miniGlobeContainer">
         <div class="mini-globe-canvas-host" id="miniGlobeCanvasHost"></div>
-        <div class="mini-globe-halo"></div>
-        <div class="mini-globe-hud-ring"></div>
-        <div class="mini-globe-hud-ring mini-globe-hud-ring--outer"></div>
-        <div class="mini-globe-badge">
-          <i class="ph-fill ph-globe-hemisphere-west"></i>
-          <span data-i18n="miniGlobeBadge">3D VIRTUAL EARTH · ลากเพื่อหมุน</span>
-        </div>
       </div>
     </div>
   </div>
@@ -446,22 +346,28 @@
 
   <!-- ส่วนที่ 1 — เรื่องราวร้าน + วิดีโอ -->
   <div class="about-hero">
+    <!-- พื้นแม่น้ำ เรนเดอร์จาก Blender -->
+    <picture class="about-riverbed" aria-hidden="true">
+      <source media="(max-width: 768px)" srcset="images/riverbed-tall.webp" width="860" height="1990">
+      <img src="images/riverbed-wide.webp" alt="" width="1920" height="1090" loading="lazy" decoding="async">
+    </picture>
+    <div class="about-rays" aria-hidden="true"></div>
     <div class="about-hero-content">
       <div class="section-tag" data-i18n="aboutTag">เกี่ยวกับเรา</div>
-      <h2 class="section-title" style="color:white" data-i18n="aboutTitle">ความรักในปลาสวยงาม<br/>ที่ส่งต่อถึงคุณ</h2>
-      <p style="color:rgba(255,255,255,0.8);line-height:1.8;max-width:480px" data-i18n="aboutDesc">
+      <h2 class="section-title" data-i18n="aboutTitle">ความรักในปลาสวยงาม<br/>ที่ส่งต่อถึงคุณ</h2>
+      <p data-i18n="aboutDesc">
         Awesome Aqua ตั้งขึ้นจากความหลงใหลในปลาสวยงาม เราคัดสรรปลาคุณภาพดี
         พร้อมแบ่งปันความรู้การเลี้ยงปลาที่ถูกต้อง เพื่อให้ทุกคนสามารถเลี้ยงปลาได้อย่างมีความสุข
       </p>
     </div>
 
-    <div class="video-showcase">
+    <!-- แสงรอบจอและฝูงหมออัลติฟรอน 3D เติมโดย scripts/modules/aboutSchool.js -->
+    <div class="video-showcase" id="aboutShowcase">
       <div class="fish-video-wrap">
         <video
           src="https://vfihczafjrkcyncnosgj.supabase.co/storage/v1/object/public/videos/showcase.mp4"
           autoplay muted loop playsinline preload="metadata"
         ></video>
-        <div class="video-glow"></div>
       </div>
     </div>
   </div>

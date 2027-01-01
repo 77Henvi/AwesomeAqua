@@ -39,7 +39,7 @@ function getLang() {
 const sameId = (a, b) => String(a) === String(b);
 const pick = (en, th, isEn) => (isEn && en ? en : (th || en || ''));
 
-function buildModel(f, lang) {
+export function buildModel(f, lang) {
   const isEn = lang === 'en', t = TXT[lang];
   const pMin = num(f.priceMin), pMax = num(f.priceMax);
   const sMin = num(f.sizeMin), sMax = num(f.sizeMax);

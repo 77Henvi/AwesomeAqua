@@ -5,10 +5,11 @@
  */
 
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { fishData } from './fishData.js';
+import { CONTINENT_META, countSpeciesByContinent, formatContinentName } from '../shared/continents.js';
 
 const TEXTURE_ASSETS = {
   earthDay: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/textures/planets/earth_atmos_2048.jpg',
-  earthSpecular: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/textures/planets/earth_specular_2048.jpg',
   earthClouds: 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/textures/planets/earth_clouds_1024.png'
 };
 
@@ -29,14 +30,9 @@ const AtmosphereShader = {
   `
 };
 
-const HOTSPOTS = [
-  { name: 'Amazon Basin', lat: -3.46, lon: -62.21 },
-  { name: 'Southeast Asia', lat: 13.75, lon: 100.50 },
-  { name: 'African Rift Lakes', lat: -6.00, lon: 29.50 },
-  { name: 'Coral Triangle', lat: -18.28, lon: 147.70 },
-  { name: 'Europe Rhine', lat: 48.85, lon: 7.75 },
-  { name: 'Mississippi Basin', lat: 35.14, lon: -90.04 }
-];
+const DRIFT = 0.02;                                     // โลกหมุนเองช้าๆ เรเดียนต่อวินาที
+const STAY = 12000;                                     // ms ที่หยุดดูแต่ละทวีปก่อนพาไปทวีปถัดไป
+const TAP = 8;                                          // นิ้วขยับไม่เกินกี่ px ยังนับว่าแตะ ไม่ใช่ลาก
 
 export class MiniVirtualGlobe {
   constructor(hostElement) {
@@ -47,21 +43,23 @@ export class MiniVirtualGlobe {
     this.height = this.host.clientHeight || 260;
     this.globeRadius = 5.2;
 
-    this.rotY = -0.6;
-    this.rotX = 0.25;
-    this.targetRotY = -0.6;
-    this.targetRotX = 0.25;
+    this.shift = 0;                                     // ลูกโลกถูกการ์ดตัดขอบ จุดที่เห็นชัดสุดจึงไม่ใช่กลางลูกโลก
+    this.rotY = this.targetRotY = 0;
+    this.rotX = this.targetRotX = 0;
+    this.velX = this.velY = 0;
 
     this.isDragging = false;
+    this.moved = 0;
     this.lastPointerX = 0;
     this.lastPointerY = 0;
-    this.autoRotateSpeed = 0.0035;
+    this.holdUntil = performance.now() + STAY;           // ครบเวลานี้แล้วไปทวีปถัดไป
+    this.still = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.isVisible = false;
     this.rafId = null;
+    this.lastFrame = 0;
 
     this.initScene();
     this.initEarthSystem();
-    this.initHotspots();
     this.initEvents();
     this.initObserver();
   }
@@ -77,19 +75,19 @@ export class MiniVirtualGlobe {
       powerPreference: 'high-performance'
     });
     this.renderer.setSize(this.width, this.height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 0.84;
 
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'mini-globe-canvas';
     this.host.appendChild(this.canvas);
 
     // Dynamic Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.60);
     this.scene.add(ambientLight);
 
-    const sunLight = new THREE.DirectionalLight(0xa5f3fc, 2.4);
+    const sunLight = new THREE.DirectionalLight(0xf2f8ff, 3.5);
     sunLight.position.set(12, 8, 12);
     this.scene.add(sunLight);
 
@@ -106,19 +104,19 @@ export class MiniVirtualGlobe {
     const textureLoader = new THREE.TextureLoader();
 
     const earthMap = textureLoader.load(TEXTURE_ASSETS.earthDay, () => {
+      this.canvas.classList.add('is-live');
       this.renderer.render(this.scene, this.camera);
     }, undefined, () => {
       this.earthMesh.material.map = this.createFallbackEarthTexture();
       this.earthMesh.material.needsUpdate = true;
+      this.canvas.classList.add('is-live');
     });
-
-    const specularMap = textureLoader.load(TEXTURE_ASSETS.earthSpecular, undefined, undefined, () => {});
 
     this.earthMaterial = new THREE.MeshStandardMaterial({
       map: earthMap,
-      roughness: 0.58,
-      metalness: 0.08,
-      roughnessMap: specularMap
+      color: 0xdcebff,
+      roughness: 1,                                     // ไม่ให้แสงสะท้อนเคลือบทะเลจนเป็นสีเทา
+      metalness: 0
     });
 
     this.earthMesh = new THREE.Mesh(earthGeo, this.earthMaterial);
@@ -173,53 +171,12 @@ export class MiniVirtualGlobe {
     return new THREE.CanvasTexture(canvas);
   }
 
-  latLonToVector3(lat, lon, radius) {
-    const phi = (90 - lat) * (Math.PI / 180);
-    const theta = (lon + 180) * (Math.PI / 180);
-    return new THREE.Vector3(
-      -radius * Math.sin(phi) * Math.cos(theta),
-      radius * Math.cos(phi),
-      radius * Math.sin(phi) * Math.sin(theta)
-    );
-  }
-
-  initHotspots() {
-    this.hotspotMeshes = [];
-    const r = this.globeRadius * 1.008;
-
-    HOTSPOTS.forEach(spot => {
-      const pos = this.latLonToVector3(spot.lat, spot.lon, r);
-      const group = new THREE.Group();
-      group.position.copy(pos);
-      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pos.clone().normalize());
-
-      // Luminous Core Dot
-      const dotGeo = new THREE.SphereGeometry(0.12, 16, 16);
-      const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const dot = new THREE.Mesh(dotGeo, dotMat);
-      group.add(dot);
-
-      // Radar Shockwave Ring
-      const ringGeo = new THREE.RingGeometry(0.14, 0.26, 32);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0x75e2e0,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.85
-      });
-      const radarRing = new THREE.Mesh(ringGeo, ringMat);
-      group.add(radarRing);
-
-      this.globePivot.add(group);
-      this.hotspotMeshes.push({ group, radarRing });
-    });
-  }
-
   initEvents() {
     const el = this.host;
 
     el.addEventListener('pointerdown', (e) => {
       this.isDragging = true;
+      this.moved = 0;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
       el.setPointerCapture?.(e.pointerId);
@@ -229,80 +186,174 @@ export class MiniVirtualGlobe {
       if (!this.isDragging) return;
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
+      const speed = 2 / (this.width * 0.9);             // ผิวโลกขยับตามนิ้วพอดี
 
-      this.targetRotY += dx * 0.008;
-      this.targetRotX += dy * 0.008;
-      this.targetRotX = THREE.MathUtils.clamp(this.targetRotX, -1.1, 1.1);
+      this.moved += Math.hypot(dx, dy);
+      this.targetRotY += dx * speed;
+      this.targetRotX = THREE.MathUtils.clamp(this.targetRotX + dy * speed, -1.1, 1.1);
 
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
     });
 
-    const stopDrag = (e) => {
+    const stopDrag = () => {
+      if (!this.isDragging) return;
       this.isDragging = false;
-      el.releasePointerCapture?.(e?.pointerId);
+      this.holdUntil = performance.now() + STAY;
     };
-
     el.addEventListener('pointerup', stopDrag);
     el.addEventListener('pointercancel', stopDrag);
   }
 
-  initObserver() {
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        this.isVisible = entry.isIntersecting;
-        if (this.isVisible && !this.rafId) {
-          this.animate();
-        }
-      });
-    }, { threshold: 0.1 });
+  /** ลากแล้วปล่อยก็เกิด click เหมือนกัน ใช้แยกว่าเป็นการแตะจริงหรือเปล่า */
+  get wasTap() { return this.moved <= TAP; }
 
-    observer.observe(this.host);
+  /** หมุนพิกัดนี้มาอยู่กลางส่วนที่มองเห็น โดยไปทางที่ใกล้กว่า */
+  focus(lat, lon, instantly = false) {
+    const want = -(lon + 90) * Math.PI / 180 + this.shift;
+    const turn = want - this.targetRotY;
+    this.targetRotY += Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.targetRotX = lat * Math.PI / 180 * 0.6;
+    this.holdUntil = performance.now() + STAY;
+    if (instantly) { this.rotY = this.targetRotY; this.rotX = this.targetRotX; this.velX = this.velY = 0; }
   }
 
-  animate = (timestamp = performance.now()) => {
+  /** ลองจิจูดที่อยู่กลางส่วนที่มองเห็นตอนนี้ */
+  get facingLon() { return -(this.targetRotY - this.shift) * 180 / Math.PI - 90; }
+
+  /** ขนาดกล่องเปลี่ยน (หมุนจอ ย่อหน้าต่าง) หรือการ์ดตัดขอบลูกโลกต่างจากเดิม */
+  resize() {
+    const card = this.host.closest('.aqua-discovery-card').getBoundingClientRect();
+    const box = this.host.getBoundingClientRect();
+    const r = box.width / 2, cx = box.left + r;
+    const seen = (Math.max(box.left, card.left) + Math.min(box.right, card.right)) / 2;
+    const shift = Math.asin(THREE.MathUtils.clamp((seen - cx) / r, -0.9, 0.9));
+    this.targetRotY += shift - this.shift;
+    this.rotY += shift - this.shift;
+    this.shift = shift;
+    this.width = this.host.clientWidth || 260;
+    this.height = this.host.clientHeight || 260;
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(this.width, this.height);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  initObserver() {
+    const wake = () => {
+      if (this.isVisible && !document.hidden && !this.rafId) {
+        this.lastFrame = performance.now();
+        this.rafId = requestAnimationFrame(this.animate);
+      }
+    };
+    new IntersectionObserver(([entry]) => { this.isVisible = entry.isIntersecting; wake(); }).observe(this.host);
+    document.addEventListener('visibilitychange', wake);   // กลับมาที่แท็บแล้วต้องหมุนต่อ
+    new ResizeObserver(() => this.resize()).observe(this.host);
+  }
+
+  animate = (now) => {
     if (!this.isVisible || document.hidden) {
       this.rafId = null;
       return;
     }
-
     this.rafId = requestAnimationFrame(this.animate);
 
-    // Auto spin when not manually dragging
-    if (!this.isDragging) {
-      this.targetRotY += this.autoRotateSpeed;
+    // โลกหมุนช้า วาด 30 ครั้งต่อวินาทีก็ลื่น เหลือแรงเครื่องให้ปลา ตอนลากหรือหมุนไปหาทวีปค่อยวาดเต็มที่
+    const busy = this.isDragging || Math.abs(this.targetRotY - this.rotY) > 0.02;
+    if (!busy && now - this.lastFrame < 30) return;
+    const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
+    this.lastFrame = now;
+
+    if (!this.isDragging && !this.still.matches) {
+      this.targetRotY += DRIFT * dt;
+      if (now > this.holdUntil) { this.holdUntil = now + STAY; this.onIdle?.(); }
     }
-
-    // Smooth inertia lerp
-    this.rotX += (this.targetRotX - this.rotX) * 0.1;
-    this.rotY += (this.targetRotY - this.rotY) * 0.1;
-
-    if (this.globePivot) {
-      this.globePivot.rotation.x = this.rotX;
-      this.globePivot.rotation.y = this.rotY;
-    }
-
-    if (this.cloudMesh) {
-      this.cloudMesh.rotation.y += 0.0006;
-    }
-
-    // Animate radar beacons
-    const radarScale = 1.0 + (Math.sin(timestamp * 0.004) * 0.5 + 0.5) * 1.5;
-    const radarOpacity = Math.max(0.1, 0.85 - (Math.sin(timestamp * 0.004) * 0.5 + 0.5) * 0.75);
-
-    for (const item of this.hotspotMeshes) {
-      if (item.radarRing) {
-        item.radarRing.scale.set(radarScale, radarScale, radarScale);
-        item.radarRing.material.opacity = radarOpacity;
-      }
-    }
+    // สปริงหน่วงพอดี: ออกตัวนุ่ม หยุดนุ่ม ตอนลากแข็งขึ้นให้ติดนิ้ว
+    const k = this.isDragging ? 24 : 2.6;
+    const fade = Math.exp(-k * dt), gx = this.rotX - this.targetRotX, gy = this.rotY - this.targetRotY;
+    const px = (this.velX + k * gx) * dt, py = (this.velY + k * gy) * dt;
+    this.velX = (this.velX - k * px) * fade;
+    this.velY = (this.velY - k * py) * fade;
+    this.rotX = this.targetRotX + (gx + px) * fade;
+    this.rotY = this.targetRotY + (gy + py) * fade;
+    this.globePivot.rotation.set(this.rotX, this.rotY, 0);
+    if (!this.still.matches) this.cloudMesh.rotation.y += 0.02 * dt;
 
     this.renderer.render(this.scene, this.camera);
+    this.onTurn?.();
+  };
+}
+
+/** ปุ่มทวีปในการ์ด: แสดงเฉพาะทวีปที่ร้านมีปลา กดแล้วโลกหมุนไปหา */
+function initContinentButtons(globe, onPick) {
+  const row = document.getElementById('aquaContinents');
+  const link = document.getElementById('aquaExploreLink');
+  let buttons = [], lit = null, at = 'South America';
+  function visit(name) {
+    const { lat, lon } = CONTINENT_META[name];
+    at = name;
+    globe.focus(lat, lon);
+    onPick(name);
+    light();
+  }
+
+  function build() {
+    const isEn = document.documentElement.lang === 'en';
+    const counts = Object.entries(countSpeciesByContinent(fishData)).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    buttons = counts.map(([name, n]) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.append(formatContinentName(name, isEn), Object.assign(document.createElement('span'), { textContent: isEn ? `${n} fish` : `${n} ชนิด` }));
+      el.addEventListener('click', () => visit(name));
+      return { name, el };
+    });
+    row.replaceChildren(...buttons.map(b => b.el));
+    lit = null;
+    light();
+  }
+  // ไฮไลต์ทวีปที่หันมาหาคนดูอยู่จริง แม้โลกหมุนเองหรือถูกลาก และให้ปุ่มสำรวจพาไปทวีปนั้น
+  function light() {
+    const away = ({ name }) => { const d = (CONTINENT_META[name].lon - globe.facingLon) * Math.PI / 180; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
+    const near = buttons.filter(b => away(b) < 0.75).sort((a, b) => away(a) - away(b))[0]?.name ?? '';
+    if (near === lit) return;
+    lit = near;
+    for (const b of buttons) b.el.setAttribute('aria-pressed', String(b.name === near));
+    link.href = near ? `aqua-world.html?continent=${encodeURIComponent(near)}` : 'aqua-world.html';
+  }
+  build();
+  window.addEventListener('fishDataLoaded', build);
+  window.addEventListener('languageChanged', build);
+  globe.onTurn = light;
+  // ปล่อยไว้เฉยๆ: พาเที่ยวทีละทวีป ไล่ไปทางตะวันออก
+  globe.onIdle = () => {
+    const east = (b) => (CONTINENT_META[b.name].lon - CONTINENT_META[at].lon + 360) % 360 || 360;
+    const next = [...buttons].sort((a, b) => east(a) - east(b))[0];
+    if (next) visit(next.name);
   };
 }
 
 export function initMiniVirtualGlobe() {
   const host = document.getElementById('miniGlobeCanvasHost');
   if (!host) return null;
-  return new MiniVirtualGlobe(host);
+  const globe = new MiniVirtualGlobe(host);
+  const card = host.closest('.aqua-discovery-card');
+  const home = CONTINENT_META['South America'];
+  globe.resize();
+  globe.focus(home.lat, home.lon, true);
+
+  let fish = null;
+  initContinentButtons(globe, (continent) => fish?.call(continent));
+  // แตะปลา: ปลาพุ่ง, แตะลูกโลก: ไปหน้า Aqua World, ลากแล้วปล่อย: หมุนอย่างเดียว
+  card.addEventListener('click', (e) => {
+    if (e.target.closest('a, button')) return;
+    const onGlobe = host.contains(e.target);
+    if (onGlobe && !globe.wasTap) return;
+    if (fish?.poke(e.clientX, e.clientY)) return;
+    if (onGlobe) window.location.href = document.getElementById('aquaExploreLink').href;
+  });
+  import('./globeFish.js')
+    .then(m => m.initGlobeFish(card, host))
+    .then(f => { fish = f; })
+    .catch(err => console.warn('โหลดปลา 3D รอบลูกโลกไม่สำเร็จ แสดงลูกโลกอย่างเดียว:', err));
+  return globe;
 }

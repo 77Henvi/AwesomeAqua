@@ -9,7 +9,8 @@ import { CONTINENTS, CONTINENT_META, normalizeContinent, filterFishByContinent, 
 import { toggleLanguage, initLanguage } from './shared/i18n.js';
 import { toggleMobile, storeEmpty } from './shared/utils.js';
 import { openFishDetail, closeFishModal, closeFishModalOutside } from './modules/fishModal.js';
-import { initCard3DTilt, initCinematicLoader } from './modules/animations.js';
+import { initCard3DTilt } from './modules/animations.js';
+import { introDone } from './modules/intro.js';
 
 import { setFishData } from './modules/fishData.js';
 
@@ -26,11 +27,6 @@ let currentContinent = 'South America'; // Default iconic continent
 
 const isEnLang = () => (localStorage.getItem('aqua-lang') || 'th') === 'en';
 
-// ── Hide Splash Loader ──
-window.hideLoader = function() {
-  const loader = document.getElementById('global-loader');
-  if (loader) loader.classList.add('hidden');
-};
 
 // ── Toggle / Minimize Habitat Panel (Full Earth Visibility) ──
 window.toggleHabitatPanel = function(show) {
@@ -267,7 +263,6 @@ window.resetGlobeView = function() {
 
 // ── Initialize Aqua World ──
 async function initAquaWorld() {
-  initCinematicLoader();
   initLanguage();
 
   await loadPublicFish();
@@ -315,10 +310,9 @@ async function initAquaWorld() {
   window.hideLoader();
 
   // ลูกโลกใช้ three.js (ไฟล์ใหญ่) — โหลดหลังข้อมูลขึ้นแล้ว ไม่ให้ทั้งหน้าต้องรอ
-  // การสร้างลูกโลกกิน CPU หนัก จึงเว้นให้หน้าโหลดเฟดหายก่อน
+  // การสร้างลูกโลกกิน CPU หนัก จึงเว้นให้หน้าเปิดจบก่อน
   if (globeContainer) {
-    const loaderFade = new Promise(resolve => setTimeout(resolve, 600));
-    Promise.all([import('./modules/globe.js'), loaderFade])
+    Promise.all([import('./modules/globe.js'), introDone])
       .then(([globeModule]) => mountGlobe(globeModule))
       .catch(err => console.error('โหลดลูกโลก 3D ไม่สำเร็จ:', err));
   }
