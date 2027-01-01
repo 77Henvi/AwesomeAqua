@@ -31,16 +31,16 @@
 - **Privacy Policy URL** — ต้องมีหน้านโยบายความเป็นส่วนตัวที่อธิบายว่าเก็บข้อมูลอะไรบ้าง
   (PSID, ข้อความ, ตะกร้า/ออเดอร์) และใช้ทำอะไร — ยังไม่มีในเว็บตอนนี้ ต้องทำเพิ่ม
 - **App Icon + Category** — กรอกให้ครบใน App Settings → Basic
-- ✅ **Data Deletion Instructions** — ทำเสร็จแล้ว 2 ทาง:
-  1. **Data Deletion Callback URL** (`api/data-deletion.js`) — กรอกในหน้า
-     App Settings → Advanced → "อนุญาต URL การเรียกกลับ":
-     ```
-     https://awesome-aqua.vercel.app/api/data-deletion
-     ```
-     Meta จะ POST `signed_request` มาที่ endpoint นี้เวลาลูกค้ากดลบข้อมูลจากฝั่ง Facebook เอง
-     ระบบจะตรวจลายเซ็น ลบ session/ตัดการเชื่อมโยง PSID ออกจากออเดอร์ แล้วตอบกลับลิงก์เช็คสถานะ
-     (`data-deletion-status.html`) ตามฟอร์แมตที่ Meta กำหนด
-  2. **คำสั่งในแชท** — ลูกค้าพิมพ์ `"ลบข้อมูลฉัน"` กับบอทได้เองทุกเมื่อ (self-service)
+- ✅ **Data Deletion Instructions** — ใน App Settings → Basic เลือกแบบ
+  **"URL คำแนะนำการลบข้อมูล"** (ไม่ใช่ Callback URL) แล้วใส่:
+  ```
+  https://awesome-aqua.vercel.app/privacy.html
+  ```
+  ลูกค้าลบข้อมูลเองได้โดยพิมพ์ `"ลบข้อมูลฉัน"` กับบอท ซึ่งลบ `customers`, `messenger_sessions`,
+  `restock_alerts` และตัด PSID/customer_id ออกจาก `orders` (โค้ดอยู่ที่ `api/_shared/customerData.js`)
+
+  ไม่แนะนำ callback (`api/data-deletion.js`) เพราะ Meta ส่ง app-scoped ID มา ไม่ใช่ PSID
+  ที่เราเก็บไว้ จึงมักหาข้อมูลลูกค้าไม่เจอ
 
 ### 4) สลับ App Mode เป็น Live
 Developer Console → มุมขวาบนของหน้าแอป จะมี toggle "Development / Live" → กดสลับ
@@ -59,7 +59,8 @@ Developer Console → มุมขวาบนของหน้าแอป จ
 
 ## สิ่งที่โค้ดปัจจุบันรองรับอยู่แล้ว (ไม่ต้องแก้)
 - Webhook ตอบเฉพาะข้อความที่ user ทักเข้ามาก่อน (ไม่มีการส่งแบบ broadcast/ads นอก 24 ชม.)
-- ไม่มีการเก็บข้อมูลอ่อนไหว เก็บแค่ PSID + ตะกร้า/ประวัติสั่งซื้อใน `messenger_sessions`/`orders`
+- ไม่มีการเก็บข้อมูลอ่อนไหว เก็บ PSID + ตะกร้า/ประวัติสั่งซื้อใน `messenger_sessions`/`orders`,
+  ชื่อโปรไฟล์ใน `customers` (ตอนสั่งซื้อครั้งแรก) และรายการแจ้งเตือนใน `restock_alerts`
 
 ## สิ่งที่ยังขาดและต้องเพิ่ม (เพื่อให้ยื่นได้/สลับ Live Mode ได้)
 - [x] หน้า Privacy Policy บนเว็บ — เสร็จแล้ว (`privacy.html`, ลิงก์จาก footer หน้าแรก)
@@ -68,9 +69,7 @@ Developer Console → มุมขวาบนของหน้าแอป จ
       https://awesome-aqua.vercel.app/privacy.html
       ```
 - [x] กลไก/ขั้นตอนให้ผู้ใช้ขอลบข้อมูลตัวเอง (Data Deletion Instructions) — เสร็จแล้ว
-      (`api/data-deletion.js` + คำสั่ง "ลบข้อมูลฉัน" ในแชท) เหลือแค่ตั้งค่า env var
-      `MESSENGER_APP_SECRET` บน Vercel (ตัวเดียวกับที่ webhook ปกติใช้) แล้วเอา URL
-      ไปกรอกในหน้า App Settings → Advanced ตามข้างต้น
+      (คำสั่ง "ลบข้อมูลฉัน" ในแชท) เหลือแค่ใส่ URL คำแนะนำในหน้า App Settings → Basic ตามข้างต้น
 - [ ] Business Verification ผ่านแล้ว
 - [ ] สลับ Development → Live Mode
 - [ ] (ถ้าจำเป็น) ยื่น App Review พร้อม screencast ตามข้างต้น

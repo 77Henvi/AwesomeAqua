@@ -2,6 +2,10 @@
 // Meta "Data Deletion Request Callback URL" — เอาไปกรอกในหน้า
 // Meta App Dashboard → การตั้งค่าแอพ → ขั้นสูง → "อนุญาต URL การเรียกกลับ" (Data Deletion Callback URL)
 //
+// ⚠️ user_id ที่ Meta ส่งมาเป็น app-scoped ID คนละแบบกับ PSID ที่เราเก็บ จึงมักหาข้อมูลไม่เจอ
+// ช่องทางลบที่ได้ผลจริงคือคำสั่ง "ลบข้อมูลฉัน" ในแชท — ใน Meta ให้ใช้ "URL คำแนะนำการลบข้อมูล"
+// ชี้ไปที่ privacy.html แทน callback นี้ (หน้า data-deletion-status.html บอกลูกค้าตามนี้ด้วย)
+//
 // เวลาลูกค้ากด "ลบข้อมูล/แอปนี้" จากฝั่ง Facebook Settings ของเขาเอง Meta จะ POST มาที่ URL นี้
 // พร้อมฟิลด์ signed_request (base64url(signature).base64url(payload) เซ็นด้วย App Secret)
 //
@@ -10,15 +14,13 @@
 
 const { parseSignedRequest } = require('./_shared/signedRequest.js');
 const { notifyError } = require('./_shared/errorNotify.js');
+const { deleteCustomerData } = require('./_shared/customerData.js');
 
 const {
   MESSENGER_APP_SECRET: APP_SECRET, // ตัวเดียวกับที่ใช้ verify webhook ปกติ
-  SUPABASE_URL:              DB_URL,
-  SUPABASE_SERVICE_ROLE_KEY: DB_KEY,
 } = process.env;
 
-const SITE     = 'https://awesome-aqua.vercel.app';
-const DB_HEADS = { apikey: DB_KEY, Authorization: `Bearer ${DB_KEY}` };
+const SITE = 'https://awesome-aqua.vercel.app';
 
 // ── อ่าน raw body (Meta ส่งมาแบบ application/x-www-form-urlencoded: signed_request=xxx) ──
 function getRawBody(req) {
@@ -28,30 +30,6 @@ function getRawBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
-}
-
-// ── ลบข้อมูลของ user ออกจากตารางที่เก็บข้อมูลลูกค้าไว้ (best-effort ตาม id ที่ Meta ส่งมา) ──
-async function deleteUserData(userId) {
-  if (!DB_URL || !DB_KEY || !userId) return;
-
-  // messenger_sessions เก็บตะกร้า + fish_id ล่าสุดที่ดู ผูกกับ user_id (PSID)
-  await fetch(`${DB_URL}/rest/v1/messenger_sessions?user_id=eq.${encodeURIComponent(userId)}`, {
-    method: 'DELETE',
-    headers: DB_HEADS,
-  }).catch(() => {}); // ไม่ throw ถ้าลบไม่ได้ ไม่ให้ endpoint ล่มเพราะเหตุนี้
-
-  // การสมัครแจ้งเตือนสต็อกกลับมา ก็เป็นข้อมูลที่ผูกกับ psid เช่นกัน
-  await fetch(`${DB_URL}/rest/v1/restock_alerts?psid=eq.${encodeURIComponent(userId)}`, {
-    method: 'DELETE',
-    headers: DB_HEADS,
-  }).catch(() => {});
-
-  // orders ผูกกับ psid โดยตรง — ลบแถวที่เป็น PII แต่เก็บ finance ไว้ (ประวัติบัญชี ไม่ใช่ข้อมูลส่วนตัว)
-  await fetch(`${DB_URL}/rest/v1/orders?psid=eq.${encodeURIComponent(userId)}`, {
-    method: 'PATCH',
-    headers: { ...DB_HEADS, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ psid: null }), // ตัดการเชื่อมโยงกับตัวบุคคล แต่ยังนับยอดขายในระบบบัญชีได้
-  }).catch(() => {});
 }
 
 module.exports.config = { api: { bodyParser: false } };
@@ -75,12 +53,9 @@ module.exports = async (req, res) => {
   const userId = payload.user_id;
   const confirmationCode = `del_${userId.slice(0, 8)}_${Date.now()}`;
 
-  try {
-    await deleteUserData(userId);
-  } catch (err) {
-    // ยังต้องตอบ Meta ตามฟอร์แมตที่กำหนดเสมอ แม้การลบข้อมูลจะพังบางส่วน — แค่แจ้งแอดมินให้ไปเช็คมือ
-    await notifyError('data-deletion', err);
-  }
+  // ยังต้องตอบ Meta ตามฟอร์แมตที่กำหนดเสมอ แม้การลบข้อมูลจะพังบางส่วน — แค่แจ้งแอดมินให้ไปเช็คมือ
+  const failed = await deleteCustomerData(userId);
+  if (failed.length) await notifyError('data-deletion', `ลบข้อมูลลูกค้าไม่ครบ: ${failed.join(', ')}`);
 
   // Meta ต้องการ JSON รูปแบบนี้เป๊ะๆ — url ให้ลูกค้าเช็คสถานะได้เอง
   res.status(200).json({

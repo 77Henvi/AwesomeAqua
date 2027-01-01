@@ -4,6 +4,7 @@ const { searchFish } = require('./_shared/fishSearch.js');
 const { STATUS_LABEL, STATUS_EMOJI, formatOrderDate } = require('./_shared/orderHelpers.js');
 const { notifyError } = require('./_shared/errorNotify.js');
 const { checkRateLimit } = require('./_shared/rateLimiter.js');
+const { deleteCustomerData } = require('./_shared/customerData.js');
 
 const {
   MESSENGER_PAGE_TOKEN:  TOKEN,     // Page Access Token จากขั้นตอน "สร้างโทเค็นการเข้าถึง"
@@ -512,27 +513,22 @@ async function handleText(psid, textRaw) {
   await sendGreeting(psid);
 }
 
-// ── ลบข้อมูลของผู้ใช้เอง (ตะกร้า/session) + ตัดการเชื่อมโยง PSID ออกจากออเดอร์เดิม ──
-// เก็บยอดขาย/บัญชีไว้เหมือนเดิม (ไม่ใช่ PII) แค่ตัดไม่ให้ผูกกับตัวบุคคลอีกต่อไป
+// ── ลบข้อมูลของผู้ใช้เอง: ชื่อ/โปรไฟล์ลูกค้า ตะกร้า/session การแจ้งเตือนสต็อก ──
+// เก็บยอดขาย/บัญชีไว้เหมือนเดิม แค่ตัดไม่ให้ผูกกับตัวบุคคลอีกต่อไป
 async function deleteMyData(psid) {
-  await fetch(`${DB_URL}/rest/v1/messenger_sessions?user_id=eq.${encodeURIComponent(psid)}`, {
-    method: 'DELETE',
-    headers: DB_HEADS,
-  }).catch(() => {});
+  const failed = await deleteCustomerData(psid);
 
-  await fetch(`${DB_URL}/rest/v1/restock_alerts?psid=eq.${encodeURIComponent(psid)}`, {
-    method: 'DELETE',
-    headers: DB_HEADS,
-  }).catch(() => {});
-
-  await fetch(`${DB_URL}/rest/v1/orders?psid=eq.${encodeURIComponent(psid)}`, {
-    method: 'PATCH',
-    headers: { ...DB_HEADS, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ psid: null }),
-  }).catch(() => {});
+  if (failed.length) {
+    await sendText(psid,
+      'ขออภัยครับ ตอนนี้ระบบลบข้อมูลให้ได้ไม่ครบ 🙏\n' +
+      'ลองพิมพ์ "ลบข้อมูลฉัน" อีกครั้งภายหลัง หรือพิมพ์ "ติดต่อ" เพื่อให้แอดมินลบให้ครับ'
+    );
+    await notifyError('messenger-webhook (ลบข้อมูลฉัน)', `ลบข้อมูลลูกค้าไม่ครบ: ${failed.join(', ')}`);
+    return;
+  }
 
   await sendText(psid,
-    '🗑️ ลบข้อมูลของคุณเรียบร้อยแล้วครับ (ตะกร้า + การเชื่อมโยงกับคำสั่งซื้อเดิม)\n\n' +
+    '🗑️ ลบข้อมูลของคุณเรียบร้อยแล้วครับ (ชื่อ ตะกร้า รายการแจ้งเตือน และการเชื่อมโยงกับคำสั่งซื้อเดิม)\n\n' +
     'พิมพ์ "ดูปลา" เพื่อเริ่มดูสินค้าใหม่ได้เลยครับ 😊'
   );
 }
