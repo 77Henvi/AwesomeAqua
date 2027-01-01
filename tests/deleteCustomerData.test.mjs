@@ -29,15 +29,20 @@ function fakeDb() {
       { id: 'o1', psid: PSID, customer_id: 'c1', total_amount: 500 },
       { id: 'o2', psid: 'other', customer_id: 'c2', total_amount: 900 },
     ],
+    shipments: [
+      { id: 's1', order_id: 'o1', customer_name: 'ลูกค้า หนึ่ง', recipient_phone: '081', recipient_address: 'บ้านหนึ่ง', tracking_number: 'T1' },
+      { id: 's2', order_id: 'o2', customer_name: 'คนอื่น', recipient_phone: '082', recipient_address: 'บ้านสอง', tracking_number: 'T2' },
+    ],
   };
 }
 
 function query(db, url, { method = 'GET', body }) {
   const { pathname, searchParams } = new URL(url);
   const table = pathname.split('/').pop();
-  const column = table === 'messenger_sessions' ? 'user_id' : 'psid';
-  const value = searchParams.get(column)?.replace(/^eq\./, '');
-  const hit = (row) => row[column] === value;
+  const column = { messenger_sessions: 'user_id', shipments: 'order_id' }[table] || 'psid';
+  const values = searchParams.get(column)?.replace(/^eq\.|^in\.\(|\)$/g, '').split(',');
+  const hit = (row) => values.includes(row[column]);
+  if (method === 'GET') return new Response(JSON.stringify(db[table]?.filter(hit) ?? []));
   if (method === 'PATCH') db[table].filter(hit).forEach((row) => Object.assign(row, JSON.parse(body)));
   if (method === 'DELETE') {
     const linked = table === 'customers' &&
@@ -97,6 +102,8 @@ function assertErased(db) {
   assert.deepEqual(db.customers.map((c) => c.psid), ['other']);
   assert.deepEqual(db.orders[0], { id: 'o1', psid: null, customer_id: null, total_amount: 500 });
   assert.deepEqual(db.orders[1], { id: 'o2', psid: 'other', customer_id: 'c2', total_amount: 900 });
+  assert.deepEqual(db.shipments[0], { id: 's1', order_id: 'o1', customer_name: 'ลบข้อมูลแล้ว', recipient_phone: null, recipient_address: null, tracking_number: null });
+  assert.equal(db.shipments[1].recipient_phone, '082');
 }
 
 test('ลบข้อมูลฉัน: ลบชื่อลูกค้าด้วย เก็บยอดออเดอร์ และไม่แตะข้อมูลคนอื่น', async () => {
@@ -109,7 +116,7 @@ test('ลบข้อมูลฉัน: ลบชื่อลูกค้าด
   assert.equal(res.code, 200);
 });
 
-for (const table of ['messenger_sessions', 'restock_alerts', 'orders', 'customers']) {
+for (const table of ['messenger_sessions', 'restock_alerts', 'orders', 'shipments', 'customers']) {
   test(`ลบข้อมูลฉัน: ถ้า ${table} ลบไม่ได้ ต้องไม่บอกว่าเรียบร้อย และแจ้งแอดมิน`, async () => {
     const { sent, errors, res } = await chatDelete(fakeDb(), table);
     assert.equal(sent.length, 1);

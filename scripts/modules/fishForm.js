@@ -1,9 +1,10 @@
 // scripts/modules/fishForm.js
-// ฟอร์มเพิ่มปลาใหม่ + แก้ไขปลา (แยกออกจาก admin.js — ก้อนใหญ่ที่สุดในการแตกไฟล์)
+// ฟอร์มเพิ่มปลาใหม่ + แก้ไขปลา
 import { supabase }                       from '../../supabase.js';
 import { showToast }                      from '../shared/utils.js';
 import { getSelectedTags, setSelectedTags } from '../shared/tags.js';
 import { uploadImage }                    from '../shared/image.js';
+import { notify, once, shopChanged }      from '../shared/adminUtils.js';
 import { calcPricePreview }               from './profit.js';
 
 // ════════════════════════════════════════════
@@ -13,16 +14,16 @@ export function handleComingSoon(prefix) {
   const isCS  = document.getElementById(prefix + 'IsComingSoon').checked;
   const pMin  = document.getElementById(prefix + 'PriceMin');
   const pMax  = document.getElementById(prefix + 'PriceMax');
-  const stock = document.getElementById(prefix + 'Stock');
 
-  if (isCS) {
-    pMin.value = 0; pMin.disabled = true;
-    pMax.value = ''; pMax.disabled = true;
-    stock.value = 0; stock.disabled = true;
-  } else {
-    pMin.disabled = false;
-    pMax.disabled = false;
-    stock.disabled = false;
+  if (isCS) { pMin.value = 0; pMax.value = ''; }
+  pMin.disabled = isCS;
+  pMax.disabled = isCS;
+
+  // หน้าแก้ไขไม่มีช่องสต็อก (ปรับผ่านปุ่มสต็อกเท่านั้น)
+  if (prefix === 'new') {
+    const stock = document.getElementById('newStock');
+    if (isCS) stock.value = 0;
+    stock.disabled = isCS;
   }
 
   if (prefix === 'new') calcPricePreview();
@@ -38,11 +39,23 @@ export function updateAddFishTotal() {
   }
 }
 
+// ข้อความแจ้งสิ่งแรกที่ต้องแก้ หรือ null ถ้าข้อมูลใช้ได้
+export function fishProblem({ name_th, isCS, priceMin, priceMax, cost, stock, sizeMin, sizeMax }) {
+  if (!name_th) return 'กรอกชื่อปลา (TH)';
+  if (!isCS && !(priceMin > 0)) return 'กรอกราคาต่ำสุดให้มากกว่า 0 (ถ้ายังไม่ขาย ให้ติ๊ก Coming Soon)';
+  if (!isCS && priceMax && priceMax < priceMin) return 'ราคาสูงสุดน้อยกว่าราคาต่ำสุด';
+  if (!(cost >= 0)) return 'กรอกต้นทุน (ถ้าไม่มีต้นทุนใส่ 0)';
+  if (stock !== undefined && !(stock >= 0)) return 'กรอกจำนวนในสต็อก (ไม่มีของใส่ 0)';
+  if (sizeMin < 0 || sizeMax < 0) return 'ขนาดติดลบไม่ได้';
+  if (sizeMin && sizeMax && sizeMax < sizeMin) return 'ขนาดสูงสุดน้อยกว่าขนาดต่ำสุด';
+  return null;
+}
+
 // ════════════════════════════════════════════
 //   CLEAR FORM (ฟอร์มเพิ่มปลาใหม่)
 // ════════════════════════════════════════════
 export function clearForm() {
-  ['newName_th', 'newName_en', 'newSpecies', 'newPriceMin', 'newPriceMax', 'newStock', 'newSizeMin', 'newSizeMax', 'newDesc_th', 'newDesc_en', 'newCost', 'receiveDate', 'newSalePrice', 'newColor', 'newBodyShape', 'newFeedingBehavior', 'newPremiumFactors', 'newContinent', 'newCountry', 'newOriginRegion']
+  ['newName_th', 'newName_en', 'newSpecies', 'newPriceMin', 'newPriceMax', 'newStock', 'newSizeMin', 'newSizeMax', 'newDesc_th', 'newDesc_en', 'newCost', 'receiveDate', 'newColor', 'newBodyShape', 'newFeedingBehavior', 'newPremiumFactors', 'newContinent', 'newCountry', 'newOriginRegion']
     .forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -69,34 +82,30 @@ export function clearForm() {
 
 // ════════════════════════════════════════════
 //   ADD FISH (ส่ง fish_id เข้า finance ด้วย)
-//   @param {Function} onDone callback หลังสำเร็จ (admin.js ใช้ toggleAddPanel(false) + รีเฟรช fish/finance)
 // ════════════════════════════════════════════
-export async function addFish(onDone) {
+export const addFish = (onDone) => once('add-fish', () => createFish(onDone), 'submitAddFishBtn');
+
+async function createFish(onDone) {
   const name_th   = document.getElementById('newName_th').value.trim();
   const name_en   = document.getElementById('newName_en').value.trim();
   const species   = document.getElementById('newSpecies').value;
   const isCS      = document.getElementById('newIsComingSoon').checked;
 
-  const priceMinRaw = document.getElementById('newPriceMin').value;
-  const stockRaw    = document.getElementById('newStock').value;
-  const costRaw     = document.getElementById('newCost')?.value;
-  const rDate       = document.getElementById('receiveDate')?.value;
-
-  if (!name_th || !rDate || costRaw === '' || (!isCS && (priceMinRaw === '' || stockRaw === ''))) {
-    showToast('<i class="ph-fill ph-warning-circle" style="color:#f59e0b; font-size:1.1em; vertical-align:-2px;"></i> กรุณากรอกข้อมูลให้ครบถ้วน');
-    return;
-  }
-
-  const priceMin = isCS ? 0 : parseInt(priceMinRaw);
-  const priceMax = isCS ? 0 : (parseInt(document.getElementById('newPriceMax').value) || null);
-  const stock    = isCS ? 0 : parseInt(stockRaw);
-  const cost     = parseFloat(costRaw);
-  const salePrice = parseFloat(document.getElementById('newSalePrice')?.value) || 0;
+  const rDate     = document.getElementById('receiveDate').value;
+  const priceMin  = isCS ? 0 : parseInt(document.getElementById('newPriceMin').value, 10);
+  const priceMax  = isCS ? 0 : (parseInt(document.getElementById('newPriceMax').value, 10) || null);
+  const stock     = isCS ? 0 : parseInt(document.getElementById('newStock').value, 10);
+  const cost      = parseFloat(document.getElementById('newCost').value);
   const level    = document.getElementById('newLevel').value;
   const desc_th  = document.getElementById('newDesc_th').value;
   const desc_en  = document.getElementById('newDesc_en').value;
   const sizeMin  = parseFloat(document.getElementById('newSizeMin').value) || null;
   const sizeMax  = parseFloat(document.getElementById('newSizeMax').value) || null;
+
+  const problem = fishProblem({ name_th, isCS, priceMin, priceMax, cost, stock, sizeMin, sizeMax })
+    || (!rDate && 'เลือกวันที่รับปลา');
+  if (problem) { notify('warn', problem); return; }
+
   const color    = document.getElementById('newColor').value.trim() || null;
   const bodyShape = document.getElementById('newBodyShape').value.trim() || null;
   const feedingBehavior = document.getElementById('newFeedingBehavior').value.trim() || null;
@@ -135,7 +144,6 @@ export async function addFish(onDone) {
     size_min:  sizeMin,
     size_max:  sizeMax,
     cost:      cost,
-    sale_price: salePrice,
     color, body_shape: bodyShape, feeding_behavior: feedingBehavior,
     is_premium: isPremium, premium_factors: premiumFactors,
     continent: continentRaw, country: countryRaw, origin_region: regionRaw
@@ -169,6 +177,7 @@ export async function addFish(onDone) {
 
   clearForm();
   onDone?.();
+  shopChanged();
 }
 
 // ════════════════════════════════════════════
@@ -184,7 +193,7 @@ export function openEditModal(id, fishData) {
   document.getElementById('editSpecies').value  = f.species || '';
   document.getElementById('editPriceMin').value = f.priceMin;
   document.getElementById('editPriceMax').value = f.priceMax || '';
-  document.getElementById('editStock').value    = f.stock;
+  document.getElementById('editStockNow').textContent = `${f.stock} ตัว`;
   document.getElementById('editLevel').value    = f.level;
   document.getElementById('editDesc_th').value  = f.desc_th || '';
   document.getElementById('editDesc_en').value  = f.desc_en || '';
@@ -201,9 +210,7 @@ export function openEditModal(id, fishData) {
   if (document.getElementById('editCountry'))      document.getElementById('editCountry').value      = f.country || '';
   if (document.getElementById('editOriginRegion')) document.getElementById('editOriginRegion').value = f.origin_region || '';
 
-  if (document.getElementById('editCost')) document.getElementById('editCost').value = f.cost || '';
-  if (document.getElementById('editSalePrice')) document.getElementById('editSalePrice').value = f.sale_price || '';
-  if (document.getElementById('editRestockDate')) document.getElementById('editRestockDate').value = new Date().toLocaleDateString('en-CA');
+  document.getElementById('editCost').value = f.cost ?? '';
 
   const preview = document.getElementById('editImagePreview');
   if (preview) {
@@ -229,29 +236,32 @@ export function closeEditModal() {
 /**
  * บันทึกการแก้ไขปลา
  * @param {Array} fishData array ปลาปัจจุบัน (ใช้หาข้อมูลเดิมของปลาที่กำลังแก้)
- * @param {Function} onDone callback หลังสำเร็จ (admin.js ใช้รีเฟรชตารางปลา)
  */
-export async function saveEdit(fishData, onDone) {
+export const saveEdit = (fishData) => once('edit-fish', () => updateFish(fishData), 'submitEditFishBtn');
+
+async function updateFish(fishData) {
   const id   = document.getElementById('editFishId').value;
   const file = document.getElementById('editImageFile').files[0];
 
   const oldData = fishData.find(f => f.id === id);
+
+  const name_th  = document.getElementById('editName_th').value.trim();
+  const isCS     = document.getElementById('editIsComingSoon').checked;
+  const priceMin = isCS ? 0 : parseInt(document.getElementById('editPriceMin').value, 10);
+  const priceMax = isCS ? 0 : (parseInt(document.getElementById('editPriceMax').value, 10) || null);
+  const cost     = parseFloat(document.getElementById('editCost').value);
+  const sizeMin  = parseFloat(document.getElementById('editSizeMin').value) || null;
+  const sizeMax  = parseFloat(document.getElementById('editSizeMax').value) || null;
+
+  const problem = fishProblem({ name_th, isCS, priceMin, priceMax, cost, sizeMin, sizeMax })
+    || (isCS && oldData?.stock > 0 && `ยังมีสต็อก ${oldData.stock} ตัว ปรับเป็น 0 ก่อนตั้ง Coming Soon`);
+  if (problem) { notify('warn', problem); return; }
 
   let imageUrl = oldData?.image || null;
   if (file) {
     imageUrl = await uploadImage(file, supabase, showToast);
     if (!imageUrl) return;
   }
-
-  const isCS = document.getElementById('editIsComingSoon').checked;
-  const priceMin = isCS ? 0 : (parseInt(document.getElementById('editPriceMin').value) || 0);
-  const priceMax = isCS ? 0 : (parseInt(document.getElementById('editPriceMax').value) || null);
-  const stock    = isCS ? 0 : (parseInt(document.getElementById('editStock').value)    || 0);
-
-  const elCost = document.getElementById('editCost');
-  const elSale = document.getElementById('editSalePrice');
-  const finalCost = elCost ? (parseFloat(elCost.value) || 0) : (oldData?.cost || 0);
-  const finalSale = elSale ? (parseFloat(elSale.value) || 0) : (oldData?.sale_price || 0);
 
   const color            = document.getElementById('editColor').value.trim() || null;
   const bodyShape        = document.getElementById('editBodyShape').value.trim() || null;
@@ -266,7 +276,7 @@ export async function saveEdit(fishData, onDone) {
   const regionRaw    = document.getElementById('editOriginRegion')?.value.trim() || null;
 
   const { error } = await supabase.from('fish').update({
-    name_th:   document.getElementById('editName_th').value,
+    name_th,
     name_en:   document.getElementById('editName_en').value,
     desc_th:   document.getElementById('editDesc_th').value,
     desc_en:   document.getElementById('editDesc_en').value,
@@ -275,57 +285,21 @@ export async function saveEdit(fishData, onDone) {
     species:   document.getElementById('editSpecies').value,
     price_min: priceMin,
     price_max: priceMax,
-    stock:     stock,
     level:     document.getElementById('editLevel').value,
     image:     imageUrl,
-    size_min:  parseFloat(document.getElementById('editSizeMin').value) || null,
-    size_max:  parseFloat(document.getElementById('editSizeMax').value) || null,
-    cost:      finalCost,
-    sale_price: finalSale,
+    size_min:  sizeMin,
+    size_max:  sizeMax,
+    cost,
     color: color, body_shape: bodyShape, feeding_behavior: feedingBehavior,
     is_premium: isPremium, premium_factors: premiumFactors,
     continent: continentRaw, country: countryRaw, origin_region: regionRaw
   }).eq('id', id);
 
-  if (error) { showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444; font-size:1.1em; vertical-align:-2px;"></i> บันทึกไม่ได้'); return; }
+  if (error) { notify('err', 'บันทึกไม่ได้: ' + error.message); return; }
 
-  // แจ้งลูกค้าที่กด "แจ้งเตือน" ไว้ตอนปลาหมดสต็อก ถ้าแก้ไขแล้วสต็อกกลับมาเป็นบวก
-  if (oldData?.stock === 0 && stock > 0) {
-    fetch('/api/notify-restock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fish_id: id }),
-    }).catch(() => {});
-  }
-
-  // ── เติมสต็อกผ่านหน้าแก้ไข (ไม่ใช่ปุ่ม "เติมสต็อก" โดยตรง) ──
-  // ถ้าจำนวนสต็อกที่แก้ไขมากกว่าค่าเดิม ถือว่ากำลังรับปลาล็อตใหม่เข้ามา
-  // → บันทึกรายจ่าย (จำนวนที่เพิ่ม × ต้นทุนที่กรอกไว้) เข้า Finance ให้อัตโนมัติ กันลืมไปกดรายจ่ายเองทีหลัง
-  const addedQty = stock - (oldData?.stock || 0);
-  let financeWarning = false;
-  if (addedQty > 0 && finalCost > 0) {
-    const amount = addedQty * finalCost;
-    const elRestockDate = document.getElementById('editRestockDate');
-    const restockDate = (elRestockDate && elRestockDate.value) || new Date().toLocaleDateString('en-CA');
-    const { error: financeError } = await supabase.from('finance').insert({
-      type: 'expense',
-      name: `เติมสต็อก (แก้ไขข้อมูล): ${document.getElementById('editName_th').value} x${addedQty} ตัว`,
-      amount,
-      date: restockDate,
-      fish_id: id,
-    });
-    financeWarning = !!financeError;
-  }
-
-  if (financeWarning) {
-    showToast('<i class="ph-fill ph-warning-circle" style="color:#f59e0b; font-size:1.1em; vertical-align:-2px;"></i> บันทึกการแก้ไขเรียบร้อย แต่บันทึกรายจ่ายไม่สำเร็จ');
-  } else if (addedQty > 0 && finalCost > 0) {
-    showToast('<i class="ph-fill ph-check-circle" style="color:#10b981; font-size:1.1em; vertical-align:-2px;"></i> บันทึกการแก้ไขและรายจ่ายเรียบร้อย');
-  } else {
-    showToast('<i class="ph-fill ph-check-circle" style="color:#10b981; font-size:1.1em; vertical-align:-2px;"></i> บันทึกการแก้ไขเรียบร้อย');
-  }
+  notify('ok', 'บันทึกการแก้ไขเรียบร้อย');
   closeEditModal();
-  onDone?.();
+  shopChanged();
 }
 
 // ════════════════════════════════════════════
@@ -353,7 +327,7 @@ export function toggleSyncTag(element, mode) {
 // ════════════════════════════════════════════
 //   PRICE HISTORY VIEWER
 //   บันทึกโดย DB trigger อัตโนมัติทุกครั้งที่ price_min/price_max/cost เปลี่ยน
-//   (ดู docs/PHASE1_VALUE_PROFILE_AUDIT_SETUP.md) — ที่นี่แค่ดึงมาแสดง
+//   ที่นี่แค่ดึงมาแสดง
 // ════════════════════════════════════════════
 export async function viewPriceHistory() {
   const fishId = document.getElementById('editFishId').value;

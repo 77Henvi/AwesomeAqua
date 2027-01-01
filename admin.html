@@ -15,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@400;500;600;700&family=Jost:wght@300;400;500&family=Noto+Serif+Thai:wght@300;400;500;700&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/@phosphor-icons/web" defer></script>
   <link rel="stylesheet" href="style.css?v=8">
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="admin.css?v=2">
   <link rel="stylesheet" href="ads.css">
 </head>
 <body>
@@ -24,8 +24,8 @@
   <form class="admin-login-box" onsubmit="event.preventDefault(); adminLogin();">
     <div class="admin-login-logo">Awesome <span>Aqua</span></div>
     <div class="admin-login-sub">แผงควบคุมผู้ดูแลระบบ</div>
-    <input type="email" id="adminEmailInput" placeholder="อีเมล" style="letter-spacing:normal">
-    <input type="password" id="adminPassInput" placeholder="••••••••">
+    <input type="email" id="adminEmailInput" placeholder="อีเมล" autocomplete="username" style="letter-spacing:normal">
+    <input type="password" id="adminPassInput" placeholder="••••••••" autocomplete="current-password">
     <button type="submit" class="admin-login-btn">เข้าสู่ระบบ</button>
     <div class="admin-error" id="adminError"></div>
     <div class="admin-restoring" id="adminRestoring" role="status" hidden>กำลังเชื่อมต่อเพื่อเข้าสู่ระบบเดิม… ถ้านานเกินไป เช็คอินเทอร์เน็ตหรือใส่รหัสเองได้เลย</div>
@@ -120,8 +120,11 @@
               <div class="quixotic-date-pill">
                 <i class="ph ph-calendar-blank"></i>
                 <span id="headerDate">—</span>
-                <i class="ph ph-caret-down" style="font-size:0.75rem; opacity:0.6;"></i>
               </div>
+              <button class="quixotic-add-btn quixotic-add-btn--sale" onclick="openSale()">
+                <i class="ph-bold ph-shopping-cart-simple"></i>
+                <span>ขายปลา</span>
+              </button>
               <button class="quixotic-add-btn" onclick="switchTab('fish'); toggleAddPanel(true);">
                 <i class="ph-bold ph-plus"></i>
                 <span>เพิ่มปลาใหม่</span>
@@ -129,8 +132,8 @@
             </div>
           </div>
 
-          <!-- Hidden container for adminStats compatibility -->
-          <div id="adminStats" style="display:none;"></div>
+          <!-- งานวันนี้ (scripts/modules/today.js) -->
+          <div class="today-strip" id="todayStrip" aria-label="งานวันนี้"></div>
 
           <!-- Bento Grid Layout (Exact Match with Image 1) -->
           <div class="quixotic-bento-grid">
@@ -158,8 +161,8 @@
                     <div class="acc-val" id="dashTotalSpecies">— ชนิด</div>
                   </div>
                   <div class="acc-bottom">
-                    <div class="acc-dots">•••• 909090</div>
-                    <div class="acc-exp">EXP 09/26</div>
+                    <div id="dashTotalQty">—</div>
+                    <div id="dashOutStock">—</div>
                   </div>
                 </div>
 
@@ -168,7 +171,7 @@
                     <div class="bss-label">พร้อมจำหน่าย (In Stock)</div>
                     <div class="bss-val" id="dashInStockVal">—</div>
                   </div>
-                  <span class="bento-pill-tag tag-green" id="dashInStockPercent">+100% Active</span>
+                  <span class="bento-pill-tag tag-green" id="dashInStockPercent">—</span>
                 </div>
               </div>
 
@@ -203,10 +206,6 @@
                     </div>
                   </div>
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <div class="bento-toggle-capsule">
-                      <button class="capsule-btn active" onclick="switchTab('stats')">รายเดือน</button>
-                      <button class="capsule-btn" onclick="switchTab('stats')">รายปี</button>
-                    </div>
                     <button class="bento-arrow-btn" onclick="switchTab('stats')" title="ดูสถิติทั้งหมด"><i class="ph ph-arrow-up-right"></i></button>
                   </div>
                 </div>
@@ -229,9 +228,9 @@
 
                 <div class="quick-fin-inline-grid">
                   <input type="text" id="finItemName" class="form-input" placeholder="เช่น ค่าอาหารปลา, ขายปลาเทวดา...">
-                  <input type="number" id="finItemAmount" class="form-input" placeholder="จำนวนเงิน ฿">
-                  <button class="btn-quixotic-action expense" onclick="addFinance('expense')"><i class="ph ph-minus"></i> รายจ่าย</button>
-                  <button class="btn-quixotic-action income" onclick="addFinance('income')"><i class="ph ph-plus"></i> รายรับ</button>
+                  <input type="number" id="finItemAmount" min="0" inputmode="decimal" class="form-input" placeholder="จำนวนเงิน ฿">
+                  <button class="btn-quixotic-action expense" id="btnQuickExpense" onclick="addFinance('expense')"><i class="ph ph-minus"></i> รายจ่าย</button>
+                  <button class="btn-quixotic-action income" id="btnQuickIncome" onclick="addFinance('income')"><i class="ph ph-plus"></i> รายรับ</button>
                 </div>
 
                 <div id="financeTodayList" class="quixotic-today-list">
@@ -256,12 +255,12 @@
 
                 <div class="quixotic-balance-display">
                   <div class="qbd-label">Net Profit / กำไรสะสม</div>
-                  <div class="qbd-num" id="dashNetProfitDisplay">฿0.00</div>
+                  <div class="qbd-num" id="dashNetProfitDisplay">—</div>
                   
                   <div class="sparkline-svg-wrap">
                     <svg viewBox="0 0 200 45" preserveAspectRatio="none">
-                      <path d="M0,35 Q30,10 60,28 T120,12 T170,22 T200,8" fill="none" stroke="#0e9384" stroke-width="2.5" stroke-linecap="round"/>
-                      <path d="M0,35 Q30,10 60,28 T120,12 T170,22 T200,8 L200,45 L0,45 Z" fill="url(#sparkGrad)" opacity="0.15"/>
+                      <path id="dashSparkLine" fill="none" stroke="#0e9384" stroke-width="2.5" stroke-linecap="round"/>
+                      <path id="dashSparkArea" fill="url(#sparkGrad)" opacity="0.15"/>
                       <defs>
                         <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stop-color="#0e9384"/>
@@ -273,10 +272,10 @@
                 </div>
 
                 <div class="quixotic-btn-pair">
-                  <button class="quixotic-pill-btn btn-send" onclick="switchTab('finance')">
+                  <button class="quixotic-pill-btn btn-send" onclick="openFinanceModal('income')">
                     <span>บันทึกรายรับ</span> <i class="ph-bold ph-arrow-up"></i>
                   </button>
-                  <button class="quixotic-pill-btn btn-receive" onclick="switchTab('finance')">
+                  <button class="quixotic-pill-btn btn-receive" onclick="openFinanceModal('expense')">
                     <span>บันทึกรายจ่าย</span> <i class="ph-bold ph-arrow-down"></i>
                   </button>
                 </div>
@@ -292,7 +291,7 @@
                       <div class="bento-card-sub">สต็อกเหลือน้อย & รายการเตือน</div>
                     </div>
                   </div>
-                  <button class="bento-arrow-btn" onclick="switchTab('fish'); setStockFilter('low', document.querySelector('.filter-chip.low') || this)" title="ดูสต็อกเหลือน้อย"><i class="ph ph-arrow-up-right"></i></button>
+                  <button class="bento-arrow-btn" onclick="switchTab('fish'); setStockFilter('low')" title="ดูสต็อกเหลือน้อย"><i class="ph ph-arrow-up-right"></i></button>
                 </div>
 
                 <div class="quixotic-alerts-list" id="dash-lowstock">
@@ -301,10 +300,7 @@
 
                 <div class="mandatory-team-bar">
                   <div class="team-avatar-stack">
-                    <span class="team-av av-1" title="Staff 1"><i class="ph-fill ph-user"></i></span>
-                    <span class="team-av av-2" title="Staff 2"><i class="ph-fill ph-user"></i></span>
-                    <span class="team-av av-3" title="Staff 3"><i class="ph-fill ph-user"></i></span>
-                    <span class="team-av av-plus" title="Admin Team">+2</span>
+                    <span class="team-av av-1"><i class="ph-fill ph-user"></i></span>
                   </div>
                   <button class="team-manage-link" onclick="switchTab('admins')">
                     <span>Admin Team</span>
@@ -344,15 +340,15 @@
             </div>
             <div class="form-group">
               <label>ราคาต่ำสุด (บาท)</label>
-              <input type="number" id="newPriceMin" placeholder="350" oninput="calcPricePreview()">
+              <input type="number" id="newPriceMin" min="0" placeholder="350" oninput="calcPricePreview()">
             </div>
             <div class="form-group">
               <label>ราคาสูงสุด (ถ้ามี)</label>
-              <input type="number" id="newPriceMax" placeholder="1500" oninput="calcPricePreview()">
+              <input type="number" id="newPriceMax" min="0" placeholder="1500" oninput="calcPricePreview()">
             </div>
             <div class="form-group">
               <label>จำนวนในสต็อก</label>
-              <input type="number" id="newStock" placeholder="10">
+              <input type="number" id="newStock" min="0" placeholder="10">
             </div>
 
             <div class="form-group">
@@ -476,37 +472,42 @@
       <div class="admin-card">
         <div class="admin-table-header">
           <div class="admin-panel-title" style="margin-bottom:0;"><i class="ph ph-list-dashes"></i> รายการสต็อกทั้งหมด</div>
-          <span id="fishCount" class="admin-fish-count"></span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="fishCount" class="admin-fish-count"></span>
+            <button class="action-btn btn-paid" onclick="openSale()"><i class="ph ph-shopping-cart-simple"></i> ขายหลายชนิด</button>
+          </div>
         </div>
         <div class="search-filter-row">
           <div class="search-wrap">
             <input type="text" id="fishSearch" placeholder="ค้นหาชื่อปลา หรือชนิด..." oninput="onFishSearchInput()">
           </div>
           <div class="filter-chips">
-            <button class="filter-chip active" onclick="setStockFilter('all',this)">ทั้งหมด</button>
-              <button class="filter-chip" onclick="setStockFilter('ok',this)"><i class="ph ph-check-circle"></i> มีสต็อก</button>
-              <button class="filter-chip" onclick="setStockFilter('low',this)"><i class="ph ph-warning-circle"></i> ใกล้หมด</button>
-              <button class="filter-chip" onclick="setStockFilter('out',this)"><i class="ph ph-x-circle"></i> หมด</button>
-              <button class="filter-chip" onclick="setStockFilter('archived',this)"><i class="ph ph-archive"></i> เลิกขายแล้ว</button>
+            <button class="filter-chip stock-filter-chip active" data-filter="all" onclick="setStockFilter('all')">ทั้งหมด</button>
+              <button class="filter-chip stock-filter-chip" data-filter="ok" onclick="setStockFilter('ok')"><i class="ph ph-check-circle"></i> มีสต็อก</button>
+              <button class="filter-chip stock-filter-chip" data-filter="low" onclick="setStockFilter('low')"><i class="ph ph-warning-circle"></i> ใกล้หมด</button>
+              <button class="filter-chip stock-filter-chip" data-filter="out" onclick="setStockFilter('out')"><i class="ph ph-x-circle"></i> หมด</button>
+              <button class="filter-chip stock-filter-chip" data-filter="archived" onclick="setStockFilter('archived')"><i class="ph ph-archive"></i> เลิกขายแล้ว</button>
           </div>
         </div>
         <div class="fish-table-wrap">
-          <table>
+          <table class="card-table">
             <thead>
               <tr>
                 <th>ปลา</th>
                 <th>ชื่อ / ชนิด</th>
                 <th>ราคา</th>
+                <th>กำไร/ตัว</th>
+                <th>กำไรสะสม</th>
                 <th>สต็อก</th>
                 <th>ระดับ</th>
                 <th>จัดการ</th>
               </tr>
             </thead>
             <tbody id="fishTableBody">
-              <tr class="skeleton-row"><td colspan="6"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
-              <tr class="skeleton-row"><td colspan="6"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
-              <tr class="skeleton-row"><td colspan="6"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
-              <tr class="skeleton-row"><td colspan="6"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
+              <tr class="skeleton-row"><td colspan="8"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
+              <tr class="skeleton-row"><td colspan="8"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
+              <tr class="skeleton-row"><td colspan="8"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
+              <tr class="skeleton-row"><td colspan="8"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:20px;margin:0;"></div></td></tr>
             </tbody>
           </table>
         </div>
@@ -537,6 +538,8 @@
         <div class="fin-label" id="fin-label-profit" style="margin:0;">กำไร/ขาดทุนเดือนนี้</div>
         <div class="fin-profit-val" id="fin-profit">฿0</div>
       </div>
+
+      <div class="fin-notes" id="fin-notes"></div>
 
       <div class="fin-list-header">
         <div class="fin-chips">
@@ -670,10 +673,10 @@
       </div>
 
       <div class="filter-chips" style="margin-bottom:1.25rem;">
-        <button class="filter-chip order-filter-chip active" onclick="setOrderStatusFilter('all', this)">ทั้งหมด</button>
-        <button class="filter-chip order-filter-chip" onclick="setOrderStatusFilter('pending', this)"><i class="ph ph-clock"></i> รอชำระ</button>
-        <button class="filter-chip order-filter-chip" onclick="setOrderStatusFilter('paid', this)"><i class="ph ph-check-circle"></i> ชำระแล้ว</button>
-        <button class="filter-chip order-filter-chip" onclick="setOrderStatusFilter('cancelled', this)"><i class="ph ph-x-circle"></i> ยกเลิก</button>
+        <button class="filter-chip order-filter-chip active" data-filter="all" onclick="setOrderStatusFilter('all')">ทั้งหมด</button>
+        <button class="filter-chip order-filter-chip" data-filter="pending" onclick="setOrderStatusFilter('pending')"><i class="ph ph-clock"></i> รอชำระ</button>
+        <button class="filter-chip order-filter-chip" data-filter="paid" onclick="setOrderStatusFilter('paid')"><i class="ph ph-check-circle"></i> ชำระแล้ว</button>
+        <button class="filter-chip order-filter-chip" data-filter="cancelled" onclick="setOrderStatusFilter('cancelled')"><i class="ph ph-x-circle"></i> ยกเลิก</button>
       </div>
 
       <div id="orders-list"></div>
@@ -685,9 +688,9 @@
       </div>
 
       <div class="filter-chips" style="margin-bottom:1.25rem;">
-        <button class="filter-chip shipment-filter-chip active" onclick="setShipmentStatusFilter('pending', this)"><i class="ph ph-clock"></i> รอจัดส่ง</button>
-        <button class="filter-chip shipment-filter-chip" onclick="setShipmentStatusFilter('shipped', this)"><i class="ph ph-check-circle"></i> จัดส่งแล้ว</button>
-        <button class="filter-chip shipment-filter-chip" onclick="setShipmentStatusFilter('all', this)">ทั้งหมด</button>
+        <button class="filter-chip shipment-filter-chip active" data-filter="pending" onclick="setShipmentStatusFilter('pending')"><i class="ph ph-clock"></i> รอจัดส่ง</button>
+        <button class="filter-chip shipment-filter-chip" data-filter="shipped" onclick="setShipmentStatusFilter('shipped')"><i class="ph ph-check-circle"></i> จัดส่งแล้ว</button>
+        <button class="filter-chip shipment-filter-chip" data-filter="all" onclick="setShipmentStatusFilter('all')">ทั้งหมด</button>
       </div>
 
       <div id="shipments-list"></div>
@@ -734,7 +737,7 @@
           </div>
         </div>
         <div class="form-actions">
-          <button class="btn btn-primary" onclick="addAdminUser()">
+          <button class="btn btn-primary" id="btnAddAdmin" onclick="addAdminUser()">
             <i class="ph ph-plus-circle"></i> เพิ่มแอดมิน
           </button>
         </div>
@@ -747,24 +750,6 @@
     </div>
 
   </div>
-
-  <nav class="admin-bottom-nav">
-    <button class="bnav-item active" id="bnav-home"    onclick="switchTab('home')">
-      <span class="bnav-icon"><i class="ph ph-house"></i></span><span class="bnav-label">หน้าหลัก</span>
-    </button>
-    <button class="bnav-item" id="bnav-fish"    onclick="switchTab('fish')">
-      <span class="bnav-icon"><i class="ph ph-fish-simple"></i></span><span class="bnav-label">ปลา</span>
-    </button>
-    <button class="bnav-item" id="bnav-finance" onclick="switchTab('finance')">
-      <span class="bnav-icon"><i class="ph ph-wallet"></i></span><span class="bnav-label">การเงิน</span>
-    </button>
-    <button class="bnav-item" id="bnav-stats" onclick="switchTab('stats')">
-      <span class="bnav-icon"><i class="ph ph-chart-bar"></i></span><span class="bnav-label">สถิติ</span>
-    </button>
-    <button class="bnav-item" id="bnav-ads" onclick="switchTab('ads')">
-      <span class="bnav-icon"><i class="ph ph-megaphone"></i></span><span class="bnav-label">โฆษณา</span>
-    </button>
-  </nav>
 
 </div>
 
@@ -781,26 +766,20 @@
       <div class="form-group"><label>ชื่อปลา (TH)</label><input type="text" id="editName_th"></div>
       <div class="form-group"><label>ชื่อปลา (EN)</label><input type="text" id="editName_en"></div>
       <div class="form-group"><label>ชื่อวิทยาศาสตร์</label><input type="text" id="editSpecies"></div>
-      <div class="form-group"><label>ราคาต่ำสุด</label><input type="number" id="editPriceMin"></div>
-      <div class="form-group"><label>ราคาสูงสุด (ถ้ามี)</label><input type="number" id="editPriceMax"></div>
-      <div class="form-group"><label>จำนวนสต็อก</label><input type="number" id="editStock"></div>
+      <div class="form-group"><label>ราคาต่ำสุด</label><input type="number" id="editPriceMin" min="0"></div>
+      <div class="form-group"><label>ราคาสูงสุด (ถ้ามี)</label><input type="number" id="editPriceMax" min="0"></div>
+      <div class="form-group">
+        <label>สต็อกตอนนี้</label>
+        <div class="stock-now"><b id="editStockNow"></b>
+          <button type="button" class="action-btn action-edit" onclick="adjustFromEdit()"><i class="ph ph-package"></i> ปรับสต็อก</button></div>
+      </div>
       <div class="form-group">
         <label>ต้นทุน/ตัว (บาท)</label>
         <input type="number" id="editCost" step="0.01" min="0">
-        <small style="color:var(--gray);font-size:0.78rem;display:block;margin-top:4px;">
-          ถ้าเพิ่ม "จำนวนสต็อก" มากกว่าเดิม ระบบจะบันทึกรายจ่าย (จำนวนที่เพิ่ม × ต้นทุนนี้) เข้า Finance ให้อัตโนมัติ
-        </small>
       </div>
+
       <div class="form-group">
-        <label>วันที่เติมสต็อก</label>
-        <input type="date" id="editRestockDate">
-        <small style="color:var(--gray);font-size:0.78rem;display:block;margin-top:4px;">
-          ใช้เป็นวันที่ของรายจ่ายที่บันทึกอัตโนมัติ (กรณีเพิ่มจำนวนสต็อก) — ค่าเริ่มต้นคือวันนี้
-        </small>
-      </div>
-      
-      <div class="form-group">
-        <label>ขนาดปลา (ซม.)</label>
+        <label>ขนาดปลา (นิ้ว)</label>
         <div style="display:flex;gap:6px;align-items:center;">
           <input type="number" id="editSizeMin" placeholder="ต่ำสุด" min="0" step="0.5" style="flex:1;">
           <span style="color:var(--gray);font-size:0.85rem;">–</span>
@@ -896,7 +875,7 @@
       <button class="btn btn-outline" type="button" onclick="viewPriceHistory()"><i class="ph ph-clock-counter-clockwise"></i> ประวัติราคา</button>
       <div style="display:flex; gap:0.75rem;">
         <button class="btn btn-outline" onclick="closeEditModal()">ยกเลิก</button>
-        <button class="btn btn-primary" id="submitEditFishBtn "onclick="saveEdit()">บันทึกการแก้ไข</button>
+        <button class="btn btn-primary" id="submitEditFishBtn" onclick="saveEdit()">บันทึกการแก้ไข</button>
       </div>
     </div>
 
@@ -934,7 +913,7 @@
     </div>
     <div class="form-actions" style="margin-top:1rem;">
       <button class="btn btn-outline" onclick="closeLostReasonModal()">กลับ</button>
-      <button class="btn btn-primary" style="background:#dc2626;" onclick="confirmCancelWithReason()">ยืนยันยกเลิก</button>
+      <button class="btn btn-primary" style="background:#dc2626;" id="btnConfirmCancel" onclick="confirmCancelWithReason()">ยืนยันยกเลิก</button>
     </div>
   </div>
 </div>
@@ -971,7 +950,7 @@
 
     <div class="form-actions" style="margin-top:1.25rem;">
       <button class="btn btn-outline" onclick="closeCustomerModal()">ยกเลิก</button>
-      <button class="btn btn-primary" onclick="saveCustomer()">บันทึก</button>
+      <button class="btn btn-primary" id="btnSaveCustomer" onclick="saveCustomer()">บันทึก</button>
     </div>
   </div>
 </div>
@@ -1008,62 +987,99 @@
     
     <div class="form-actions">
       <button class="btn btn-outline" style="background:#f1f5f9; border:none; color:#475569;" onclick="closeFinanceModal()">ยกเลิก</button>
-      <button class="btn btn-primary" onclick="saveFinanceModal()">
+      <button class="btn btn-primary" id="btnSaveFinance" onclick="saveFinanceModal()">
         <i class="ph ph-floppy-disk"></i> บันทึกรายการ
       </button> 
     </div>
   </div>
 </div>
 
-<div class="modal-overlay" id="restockModal" onclick="if(event.target===this)closeRestockModal()">
-  <div class="modal" style="max-width:380px;">
-    <button class="modal-close" onclick="closeRestockModal()">✕</button>
-    <div class="modal-logo" style="font-size:1.2rem; margin-bottom:1rem;">
-      <i class="ph ph-package"></i> เติมสต็อกปลา
-    </div>
-    
-    <div class="form-group" style="margin-bottom:1rem;">
-      <label>ชื่อปลา</label>
-      <input type="text" id="rsFishName" readonly style="background:#f1f5f9; color:#64748b;">
-      <input type="hidden" id="rsFishId">
-    </div>
-    
-    <div style="display:flex; gap:10px; margin-bottom:1rem;">
-      <div class="form-group" style="flex:1;">
-        <label>จำนวนที่เติม</label>
-        <input type="number" id="rsQty" min="1" placeholder="0" oninput="calcRestockTotal()">
-      </div>
-      <div class="form-group" style="flex:1;">
-        <label>ต้นทุน/ตัว (฿)</label>
-        <input type="number" id="rsCost" min="0" placeholder="0" oninput="calcRestockTotal()">
-      </div>
+<div class="modal-overlay" id="restockModal" onclick="if(event.target===this)closeStockModal()">
+  <div class="modal" style="max-width:400px;">
+    <button class="modal-close" onclick="closeStockModal()" aria-label="ปิด">✕</button>
+    <div class="modal-logo" style="font-size:1.2rem; margin-bottom:0.25rem;"><i class="ph ph-package"></i> สต็อก <span id="stockFishName"></span></div>
+    <div id="stockPreview" class="stock-preview"></div>
+
+    <div class="stock-tabs" id="stockModeTabs">
+      <button type="button" data-mode="restock" onclick="setStockMode('restock')">รับปลาเข้า</button>
+      <button type="button" data-mode="adjust"  onclick="setStockMode('adjust')">ปลาตาย / ปรับจำนวน</button>
     </div>
 
-    <div class="form-group" style="margin-bottom:1rem;">
-      <label>ยอดรวมรายจ่าย (บาท)</label>
-      <input type="text" id="rsTotal" readonly style="background:rgba(239,68,68,0.05); color:#ef4444; font-weight:600;">
+    <div id="stockRestockFields">
+      <div style="display:flex; gap:10px; margin-bottom:1rem;">
+        <div class="form-group" style="flex:1;">
+          <label for="rsQty">จำนวนที่รับเข้า</label>
+          <input type="number" id="rsQty" min="1" inputmode="numeric" placeholder="0" oninput="updateStockPreview()">
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label for="rsCost">ต้นทุน/ตัว (฿)</label>
+          <input type="number" id="rsCost" min="0" inputmode="decimal" placeholder="0" oninput="updateStockPreview()">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0.75rem;">
+        <label for="rsDate">วันที่รับปลา</label>
+        <input type="date" id="rsDate">
+      </div>
+      <label class="stock-check"><input type="checkbox" id="rsKeepCost"> ใช้ต้นทุนนี้เป็นต้นทุนของปลาต่อจากนี้</label>
+      <div class="stock-total">บันทึกรายจ่าย <b id="rsTotal"></b></div>
     </div>
-    
-    <div class="form-group" style="margin-bottom:1.5rem;">
-      <label>วันที่รับปลา</label>
-      <input type="date" id="rsDate">
+
+    <div id="stockAdjustFields">
+      <div style="display:flex; gap:10px; margin-bottom:1rem;">
+        <div class="form-group" style="flex:2;">
+          <label for="adjReason">เหตุผล</label>
+          <select id="adjReason" onchange="updateStockPreview()">
+            <option value="dead">ปลาตาย</option>
+            <option value="sick">ป่วย / เสียหาย ขายไม่ได้</option>
+            <option value="gift">แถมลูกค้า</option>
+            <option value="count_less">นับใหม่แล้วขาด</option>
+            <option value="count_more">นับใหม่แล้วเกิน</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label for="adjQty">จำนวน (ตัว)</label>
+          <input type="number" id="adjQty" min="1" inputmode="numeric" placeholder="0" oninput="updateStockPreview()">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:1rem;">
+        <label for="adjNote">หมายเหตุ (ถ้ามี)</label>
+        <input type="text" id="adjNote" placeholder="เช่น น้ำเปลี่ยน ตู้ 3">
+      </div>
+      <div id="adjHistory"></div>
     </div>
-    
+
     <div class="form-actions">
-      <button class="btn btn-outline" style="border:none; background:#f1f5f9; color:#475569;" onclick="closeRestockModal()">ยกเลิก</button>
-      <button class="btn btn-primary" id="btnConfirmRestock" onclick="confirmRestock()">
-        <i class="ph ph-check-circle"></i> ยืนยันการเติม
-      </button> 
+      <button class="btn btn-outline" onclick="closeStockModal()">ยกเลิก</button>
+      <button class="btn btn-primary" id="btnSaveStock" onclick="saveStock()"><i class="ph ph-check-circle"></i> บันทึก</button>
     </div>
   </div>
 </div>
 
-
-
-
+<div class="modal-overlay" id="parcelModal" onclick="if(event.target===this)closeParcelModal()">
+  <div class="modal" style="max-width:440px;">
+    <button class="modal-close" onclick="closeParcelModal()" aria-label="ปิด">✕</button>
+    <div class="modal-logo" style="font-size:1.2rem; margin-bottom:1rem;"><i class="ph ph-truck"></i> <span id="parcelTitle"></span></div>
+    <div class="parcel-grid">
+      <div class="form-group wide"><label for="parcelItems">ปลาในพัสดุ</label><input type="text" id="parcelItems" placeholder="เช่น อัลตั้ม x2 ตัว"></div>
+      <div class="form-group"><label for="parcelCustomer">ชื่อผู้รับ</label><input type="text" id="parcelCustomer"></div>
+      <div class="form-group"><label for="parcelPhone">เบอร์โทร</label><input type="tel" id="parcelPhone"></div>
+      <div class="form-group wide"><label for="parcelAddress">ที่อยู่</label><textarea id="parcelAddress" rows="2"></textarea></div>
+      <div class="form-group"><label for="parcelMethod">วิธีจัดส่ง</label>
+        <select id="parcelMethod"><option value="ems">EMS (ต่างจังหวัด)</option><option value="lalamove">Lalamove (ในกรุง)</option></select></div>
+      <div class="form-group"><label for="parcelCost">ค่าส่ง (บาท)</label><input type="number" id="parcelCost" min="0" inputmode="numeric"></div>
+      <div class="form-group"><label for="parcelDate">วันที่จัดส่ง</label><input type="date" id="parcelDate"></div>
+      <div class="form-group"><label for="parcelTracking">เลขพัสดุ</label><input type="text" id="parcelTracking" autocapitalize="characters"></div>
+    </div>
+    <div class="form-actions" style="margin-top:1.25rem;">
+      <button class="btn btn-outline btn-delete-parcel" id="btnDeleteParcel" onclick="deleteParcel()">ลบพัสดุ</button>
+      <button class="btn btn-outline" onclick="closeParcelModal()">ยกเลิก</button>
+      <button class="btn btn-primary" id="btnSaveParcel" onclick="saveParcel()"><i class="ph ph-check-circle"></i> บันทึก</button>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="scripts/admin.js?v=3"></script>
+<script type="module" src="scripts/admin.js?v=4"></script>
 </body>
 </html>

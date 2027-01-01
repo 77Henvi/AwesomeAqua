@@ -1,87 +1,120 @@
 // scripts/modules/restock.js
-// Modal "เติมสต็อก" — แยกออกจาก admin.js (ก้าวต่อไปของการแตกไฟล์ใหญ่เป็นโมดูลย่อย)
+// หน้าต่าง "สต็อก" ของปลา 1 ตัว: รับปลาเข้า (เพิ่มสต็อก + รายจ่าย) หรือปรับสต็อก (ปลาตาย นับผิด ฯลฯ)
+// เป็นทางเดียวที่แก้จำนวนสต็อกได้ เพื่อให้ทุกครั้งมีที่มา และไม่ทับยอดที่บอทเพิ่งขายไป
 import { supabase }  from '../../supabase.js';
-import { showToast } from '../shared/utils.js';
+import { escapeHTML } from '../shared/utils.js';
+import { notify, once, baht, dbMessage, shopChanged } from '../shared/adminUtils.js';
+import { MONTH_SHORT, todayISO } from '../shared/dates.js';
+import { notifyRestock } from '../shared/restockAlert.js';
 
-/** เปิด modal เติมสต็อก ต้องส่ง fishData (array ปัจจุบัน) เข้ามาเพื่อหาปลาตัวนั้น */
-export function openRestockModal(id, fishData) {
-  const f = fishData.find(x => x.id === id);
-  if (!f) return;
-  document.getElementById('rsFishId').value = f.id;
-  document.getElementById('rsFishName').value = f.name_th || f.name;
-  document.getElementById('rsQty').value = '';
-  document.getElementById('rsCost').value = f.cost || 0;
-  document.getElementById('rsDate').value = new Date().toLocaleDateString('en-CA');
-  calcRestockTotal();
-  document.getElementById('restockModal').classList.add('open');
+// sign: ทิศทางที่สต็อกเปลี่ยน, loss: นับเป็นปลาเสียหายในหน้าการเงิน
+export const ADJUST_REASONS = {
+  dead:       { label: 'ปลาตาย',               sign: -1, loss: true },
+  sick:       { label: 'ป่วย / เสียหาย ขายไม่ได้', sign: -1, loss: true },
+  gift:       { label: 'แถมลูกค้า',             sign: -1 },
+  count_less: { label: 'นับใหม่แล้วขาด',        sign: -1 },
+  count_more: { label: 'นับใหม่แล้วเกิน',       sign: +1 },
+};
+
+const $ = (id) => document.getElementById(id);
+let _fish = null;
+let _mode = 'restock';
+
+export function openStockModal(fish, mode = 'restock') {
+  if (!fish) return;
+  _fish = fish;
+  $('stockFishName').textContent = fish.name;
+  $('rsQty').value  = '';
+  $('rsCost').value = fish.cost || '';
+  $('rsDate').value = todayISO();
+  $('rsKeepCost').checked = true;
+  $('adjReason').value = 'dead';
+  $('adjQty').value  = '';
+  $('adjNote').value = '';
+  $('adjHistory').innerHTML = '';
+  setStockMode(mode);
+  $('restockModal').classList.add('open');
 }
 
-export function closeRestockModal() {
-  document.getElementById('restockModal').classList.remove('open');
+export function closeStockModal() { $('restockModal').classList.remove('open'); }
+
+export function setStockMode(mode) {
+  _mode = mode;
+  $('stockRestockFields').hidden = mode !== 'restock';
+  $('stockAdjustFields').hidden  = mode !== 'adjust';
+  document.querySelectorAll('#stockModeTabs button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  updateStockPreview();
+  if (mode === 'adjust') loadHistory(_fish.id);
 }
 
-export function calcRestockTotal() {
-  const q = parseInt(document.getElementById('rsQty').value) || 0;
-  const c = parseFloat(document.getElementById('rsCost').value) || 0;
-  document.getElementById('rsTotal').value = (q * c).toLocaleString('th-TH');
+const readDelta = () => _mode === 'restock'
+  ? parseInt($('rsQty').value, 10) || 0
+  : (parseInt($('adjQty').value, 10) || 0) * ADJUST_REASONS[$('adjReason').value].sign;
+
+export function updateStockPreview() {
+  const delta = readDelta();
+  $('stockPreview').textContent = delta
+    ? `ตอนนี้ ${_fish.stock} ตัว หลังบันทึกเป็น ${_fish.stock + delta} ตัว`
+    : `ตอนนี้ ${_fish.stock} ตัว`;
+  $('rsTotal').textContent = baht((parseInt($('rsQty').value, 10) || 0) * (parseFloat($('rsCost').value) || 0));
 }
 
-/**
- * ยืนยันการเติมสต็อก — อัปเดต stock ในตาราง fish + บันทึกรายจ่ายเข้า finance
- * @param {Array} fishData array ปลาปัจจุบัน (ใช้หาข้อมูลปลาที่กำลังเติม)
- * @param {Function} onDone callback หลังสำเร็จ (ปกติคือรีเฟรชทั้ง fish + finance)
- */
-export async function confirmRestock(fishData, onDone) {
-  const id   = document.getElementById('rsFishId').value;
-  const qty  = parseInt(document.getElementById('rsQty').value) || 0;
-  const cost = parseFloat(document.getElementById('rsCost').value) || 0;
-  const date = document.getElementById('rsDate').value;
+export const saveStock = () => once('stock', _mode === 'restock' ? restock : adjust, 'btnSaveStock');
 
-  if (qty <= 0 || isNaN(qty)) { showToast('<i class="ph-fill ph-warning-circle" style="color:#f59e0b;"></i> กรุณากรอกจำนวนที่ต้องการเติม'); return; }
-  if (isNaN(cost)) { showToast('<i class="ph-fill ph-warning-circle" style="color:#f59e0b;"></i> กรุณากรอกต้นทุนให้ถูกต้อง'); return; }
+async function restock() {
+  const qty  = parseInt($('rsQty').value, 10) || 0;
+  const cost = parseFloat($('rsCost').value);
+  if (qty <= 0)     { notify('warn', 'กรอกจำนวนที่รับเข้า'); return; }
+  if (!(cost >= 0)) { notify('warn', 'กรอกต้นทุนต่อตัว (ถ้าไม่มีต้นทุนใส่ 0)'); return; }
 
-  const f = fishData.find(x => x.id === id);
-  const wasOutOfStock = f?.stock === 0; // เช็คจาก cache ไว้ก่อนเรียก RPC เพื่อรู้ว่าต้องแจ้งเตือนลูกค้าที่รอไหม
-  const btn = document.getElementById('btnConfirmRestock');
-  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  const { error } = await supabase.rpc('record_fish_restock', {
+    p_fish_id: _fish.id,
+    p_qty:     qty,
+    p_amount:  qty * cost,
+    p_name:    `เติมสต็อก: ${_fish.name} x${qty} ตัว`,
+    p_date:    $('rsDate').value || todayISO(),
+  });
+  if (error) { notify('err', dbMessage(error)); return; }
 
-  try {
-    const amount = qty * cost;
-
-    // เพิ่ม stock + บันทึกรายจ่าย (ถ้ามี) ใน transaction เดียวที่ฝั่ง DB
-    // ดู docs/PHASE0_ATOMIC_STOCK_SETUP.md — ต้องรัน SQL สร้าง RPC นี้ก่อนใช้งานได้
-    const { error: rpcErr } = await supabase.rpc('record_fish_restock', {
-      p_fish_id: id,
-      p_qty: qty,
-      p_amount: amount,
-      p_name: `เติมสต็อก: ${f?.name_th || f?.name || ''} x${qty} ตัว`,
-      p_date: date || new Date().toLocaleDateString('en-CA'),
-    });
-
-    if (rpcErr) {
-      if (rpcErr.message?.includes('FISH_NOT_FOUND')) {
-        showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444;"></i> ไม่พบปลาตัวนี้แล้ว (อาจถูกลบไปแล้ว)');
-      } else {
-        showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444;"></i> ผิดพลาด: เติมสต็อกไม่สำเร็จ');
-      }
-      return;
-    }
-
-    // แจ้งลูกค้าที่กด "แจ้งเตือน" ไว้ตอนปลาหมดสต็อก (ไม่บล็อก flow หลักถ้าแจ้งไม่สำเร็จ)
-    if (wasOutOfStock) {
-      fetch('/api/notify-restock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fish_id: id }),
-      }).catch(() => {});
-    }
-
-    showToast('<i class="ph-fill ph-check-circle" style="color:#10b981;"></i> เติมสต็อกเรียบร้อย');
-    closeRestockModal();
-    onDone?.();
-  } catch (e) {
-    showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444;"></i> เกิดข้อผิดพลาด');
-  } finally {
-    btn.disabled = false; btn.innerHTML = '<i class="ph ph-check-circle"></i> ยืนยันการเติม';
+  let costFailed = false;
+  if ($('rsKeepCost').checked && cost !== Number(_fish.cost)) {
+    const { error: costErr } = await supabase.from('fish').update({ cost }).eq('id', _fish.id);
+    costFailed = !!costErr;
   }
+  if (_fish.stock === 0) notifyRestock(_fish.id);
+
+  if (costFailed) notify('warn', 'เติมสต็อกแล้ว แต่อัปเดตต้นทุนของปลาไม่สำเร็จ แก้ได้ที่ปุ่มแก้ไข');
+  else notify('ok', `เติมสต็อก ${qty} ตัวเรียบร้อย`);
+  closeStockModal();
+  shopChanged();
+}
+
+async function adjust() {
+  const reason = $('adjReason').value;
+  const delta  = readDelta();
+  if (!delta) { notify('warn', 'กรอกจำนวนตัว'); return; }
+  if (_fish.stock + delta < 0) { notify('warn', `มีอยู่ ${_fish.stock} ตัว ลดเกินจำนวนนี้ไม่ได้`); return; }
+
+  const { data: newStock, error } = await supabase.rpc('adjust_fish_stock', {
+    p_fish_id: _fish.id, p_delta: delta, p_reason: reason, p_note: $('adjNote').value,
+  });
+  if (error) { notify('err', dbMessage(error)); return; }
+
+  if (_fish.stock === 0 && newStock > 0) notifyRestock(_fish.id);
+  notify('ok', `บันทึกแล้ว เหลือ ${newStock} ตัว`);
+  closeStockModal();
+  shopChanged();
+}
+
+async function loadHistory(fishId) {
+  const { data } = await supabase.from('stock_adjustments').select('*')
+    .eq('fish_id', fishId).order('created_at', { ascending: false }).limit(5);
+  if (!data?.length || _fish?.id !== fishId) return;
+  $('adjHistory').innerHTML = `<div class="stock-history-title">ปรับล่าสุด</div>` + data.map(h => {
+    const d = new Date(h.created_at);
+    return `<div class="stock-history-row">
+      <span>${d.getDate()} ${MONTH_SHORT[d.getMonth()]} · ${escapeHTML(ADJUST_REASONS[h.reason]?.label || h.reason)}${h.note ? ` · ${escapeHTML(h.note)}` : ''}</span>
+      <b>${h.delta > 0 ? '+' : ''}${h.delta}</b>
+    </div>`;
+  }).join('');
 }

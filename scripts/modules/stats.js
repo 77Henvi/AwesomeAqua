@@ -1,7 +1,9 @@
-import { niceMax as _niceMax, smoothPath as _smoothPath, LOW_STOCK_THRESHOLD } from '../shared/calc.js';
+import { niceMax as _niceMax, smoothPath as _smoothPath, isLowStock, extractSaleQty } from '../shared/calc.js';
+import { MONTH_SHORT, MONTH_FULL } from '../shared/dates.js';
+import { escapeHTML } from '../shared/utils.js';
+import { baht } from '../shared/adminUtils.js';
 
-const MONTH_SHORT = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-const MONTH_FULL  = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const yearBE = (year) => year + 543; // ข้อมูลเก็บเป็น ค.ศ. แต่ทุกหน้าแสดงเป็น พ.ศ.
 
 // ── module state ──────────────────────────────
 let _fishData    = [];
@@ -61,7 +63,7 @@ function renderYearSelect(financeData) {
   if (!sel) return;
 
   const years = _availableYears(financeData);
-  sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+  sel.innerHTML = years.map(y => `<option value="${y}">${yearBE(y)}</option>`).join('');
   sel.value = String(_selectedYear);
 
   sel.onchange = () => {
@@ -77,7 +79,7 @@ function renderYearSelect(financeData) {
 
 // ── สรุปข้อมูลการเงินรายปี ต่อเดือน ──────────────
 function _monthlyBreakdown(financeData, year) {
-  const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, orders: 0 }));
+  const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, sold: 0 }));
   financeData.forEach(f => {
     const d = f.date || '';
     if (!d.startsWith(String(year))) return;
@@ -85,7 +87,7 @@ function _monthlyBreakdown(financeData, year) {
     if (mo < 0 || mo > 11) return;
     if (f.type === 'income') {
       months[mo].income += f.amount;
-      months[mo].orders += 1;
+      if (f.fish_id) months[mo].sold += extractSaleQty(f.name);
     } else {
       months[mo].expense += f.amount;
     }
@@ -101,7 +103,7 @@ function renderFinanceKPI(financeData, year) {
   const months = _monthlyBreakdown(financeData, year);
   const totalIncome  = months.reduce((s, m) => s + m.income, 0);
   const totalExpense = months.reduce((s, m) => s + m.expense, 0);
-  const totalOrders  = months.reduce((s, m) => s + m.orders, 0);
+  const totalSold    = months.reduce((s, m) => s + m.sold, 0);
   const profit       = totalIncome - totalExpense;
 
   const activeMonths = months.filter(m => m.income > 0).length || 1;
@@ -111,10 +113,10 @@ function renderFinanceKPI(financeData, year) {
   months.forEach((m, i) => { if (m.income > months[bestIdx].income) bestIdx = i; });
   const bestMonthLabel = months[bestIdx].income > 0 ? MONTH_FULL[bestIdx] : '—';
 
-  const fmt = n => '฿' + Math.round(n).toLocaleString('th-TH');
+  const fmt = n => baht(Math.round(n));
 
   const cards = [
-    { label: 'ออเดอร์ทั้งปี',       val: totalOrders,               accent: true },
+    { label: 'ขายปลาได้ (ตัว)',     val: totalSold.toLocaleString('th-TH'), accent: true },
     { label: 'รายรับรวม',          val: fmt(totalIncome) },
     { label: 'รายจ่ายรวม',         val: fmt(totalExpense) },
     { label: 'กำไรสุทธิ',          val: (profit >= 0 ? '+' : '') + fmt(profit), color: profit >= 0 ? '#059669' : '#dc2626' },
@@ -140,7 +142,7 @@ export function renderFinanceChart(financeData, year, chartElId = 'stats-fin-cha
   const months = _monthlyBreakdown(financeData, year);
   const hasAny = months.some(m => m.income > 0 || m.expense > 0);
   if (!hasAny) {
-    el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการเงินในปี ${year}`);
+    el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการเงินในปี ${yearBE(year)}`);
     if (legEl) legEl.innerHTML = '';
     return;
   }
@@ -216,7 +218,7 @@ export function renderFinanceChart(financeData, year, chartElId = 'stats-fin-cha
 export function renderStatsPieChart(fishData, financeData, year, mode = 'finance') {
   const el = document.getElementById('stats-pie-chart');
   const yearLabel = document.getElementById('statsPieYearLabel');
-  if (yearLabel) yearLabel.textContent = `· ปี ${year}`;
+  if (yearLabel) yearLabel.textContent = `· ปี ${yearBE(year)}`;
   if (!el) return;
 
   // Toggle active button states
@@ -236,7 +238,7 @@ export function renderStatsPieChart(fishData, financeData, year, mode = 'finance
     const netProfit = Math.max(0, totalIncome - totalExpense);
 
     if (totalIncome === 0 && totalExpense === 0) {
-      el.innerHTML = statsEmpty(`ไม่มีข้อมูลการเงินในปี ${year}`);
+      el.innerHTML = statsEmpty(`ไม่มีข้อมูลการเงินในปี ${yearBE(year)}`);
       return;
     }
 
@@ -336,7 +338,7 @@ function renderMonthlyList(financeData, year) {
     .filter(m => m.income > 0 || m.expense > 0)
     .sort((a, b) => b.idx - a.idx);
 
-  if (!rows.length) { el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการเงินในปี ${year}`); return; }
+  if (!rows.length) { el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการเงินในปี ${yearBE(year)}`); return; }
 
   el.innerHTML = rows.map(m => {
     const profit = m.income - m.expense;
@@ -348,8 +350,8 @@ function renderMonthlyList(financeData, year) {
           <div class="stats-month-sub">รับ ฿${m.income.toLocaleString('th-TH')} · จ่าย ฿${m.expense.toLocaleString('th-TH')}</div>
         </div>
         <div class="stats-month-nums">
-          <div class="stats-month-income">฿${m.income.toLocaleString('th-TH')}</div>
-          <div class="stats-month-profit ${profit >= 0 ? 'pos' : 'neg'}">${profit >= 0 ? '+' : ''}฿${profit.toLocaleString('th-TH')}</div>
+          <div class="stats-month-income">${baht(m.income)}</div>
+          <div class="stats-month-profit ${profit >= 0 ? 'pos' : 'neg'}">${profit >= 0 ? '+' : ''}${baht(profit)}</div>
         </div>
       </div>`;
   }).join('');
@@ -380,7 +382,7 @@ function _initMonthModal() {
 function _fmtTxDate(dateStr) {
   const [y, m, d] = (dateStr || '').split('-').map(Number);
   if (!y || !m || !d) return dateStr || '';
-  return `${d} ${MONTH_SHORT[m - 1]} ${String(y).slice(-2)}`;
+  return `${d} ${MONTH_SHORT[m - 1]} ${String(yearBE(y)).slice(-2)}`;
 }
 
 function openMonthModal(monthKey) {
@@ -395,7 +397,7 @@ function openMonthModal(monthKey) {
   const expense = records.filter(r => r.type === 'expense').reduce((s, r) => s + r.amount, 0);
   const profit  = income - expense;
 
-  document.getElementById('statsModalTitle').textContent = MONTH_FULL[mo - 1];
+  document.getElementById('statsModalTitle').textContent = `${MONTH_FULL[mo - 1]} ${yearBE(year)}`;
   document.getElementById('statsModalSummary').innerHTML = `
     <div class="stats-modal-summary-item">
       <div class="stats-modal-summary-label">รายรับ</div>
@@ -407,7 +409,7 @@ function openMonthModal(monthKey) {
     </div>
     <div class="stats-modal-summary-item">
       <div class="stats-modal-summary-label">กำไร</div>
-      <div class="stats-modal-summary-val ${profit >= 0 ? 'inc' : 'exp'}">${profit >= 0 ? '+' : ''}฿${profit.toLocaleString('th-TH')}</div>
+      <div class="stats-modal-summary-val ${profit >= 0 ? 'inc' : 'exp'}">${profit >= 0 ? '+' : ''}${baht(profit)}</div>
     </div>`;
 
   if (!records.length) {
@@ -415,11 +417,11 @@ function openMonthModal(monthKey) {
   } else {
     document.getElementById('statsModalList').innerHTML = records.map(r => {
       const isIncome = r.type === 'income';
-      const tag = r.fish_id ? 'ขายปลา' : (isIncome ? 'รายรับอื่นๆ' : 'รายจ่าย');
+      const tag = r.fish_id ? (isIncome ? 'ขายปลา' : 'ซื้อปลา') : (isIncome ? 'รายรับอื่นๆ' : 'รายจ่าย');
       return `
         <div class="stats-modal-tx-row">
           <div class="stats-modal-tx-info">
-            <div class="stats-modal-tx-name">${r.name || '—'}</div>
+            <div class="stats-modal-tx-name">${escapeHTML(r.name || '—')}</div>
             <div class="stats-modal-tx-sub">${tag} · ${_fmtTxDate(r.date)}</div>
           </div>
           <div class="stats-modal-tx-amt ${isIncome ? 'inc' : 'exp'}">${isIncome ? '+' : '-'}฿${(r.amount || 0).toLocaleString('th-TH')}</div>
@@ -451,11 +453,11 @@ function renderStatsStockChart(fishData) {
 
   el.innerHTML = items.map(f => {
     const pct   = Math.round(((f.stock || 0) / max) * 100);
-    const cls   = f.stock === 0 ? 'out' : f.stock <= 5 ? 'low' : 'ok';
+    const cls   = f.stock === 0 ? 'out' : isLowStock(f.stock) ? 'low' : 'ok';
     const color = COLOR[cls];
     return `
       <div class="stats-bar-row">
-        <div class="stats-bar-name" title="${f.name}">${f.emoji || '🐟'} ${f.name}</div>
+        <div class="stats-bar-name" title="${escapeHTML(f.name)}">🐟 ${escapeHTML(f.name)}</div>
         <div class="stats-bar-track">
           <div class="stats-bar-fill" style="width:${Math.max(pct, 2)}%;background:${color};"></div>
         </div>
@@ -510,8 +512,8 @@ function renderStatsTopFish(fishData) {
     <div class="stats-top-row">
       <div class="stats-top-rank">${rank}</div>
       <div class="stats-top-info">
-        <div class="stats-top-name">${f.emoji || '🐟'} ${f.name}</div>
-        <div class="stats-top-species">${f.species || '—'}</div>
+        <div class="stats-top-name">🐟 ${escapeHTML(f.name)}</div>
+        <div class="stats-top-species">${escapeHTML(f.species || '—')}</div>
       </div>
       <div class="stats-top-price">฿${(f.priceMin || 0).toLocaleString('th-TH')}${f.priceMax ? '–฿' + f.priceMax.toLocaleString('th-TH') : ''}</div>
     </div>`;
@@ -560,14 +562,14 @@ function renderBestSellers(fishData, financeData, year) {
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
 
-  if (!ranked.length) { el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการขายในปี ${year}`); return; }
+  if (!ranked.length) { el.innerHTML = statsEmpty(`ยังไม่มีข้อมูลการขายในปี ${yearBE(year)}`); return; }
 
   el.innerHTML = ranked.map((x, i) => `
     <div class="stats-top-row">
       <div class="stats-top-rank">${i + 1}</div>
       <div class="stats-top-info">
-        <div class="stats-top-name">${x.f.emoji || '🐟'} ${x.f.name}</div>
-        <div class="stats-top-species">${x.f.species || '—'}</div>
+        <div class="stats-top-name">🐟 ${escapeHTML(x.f.name)}</div>
+        <div class="stats-top-species">${escapeHTML(x.f.species || '—')}</div>
       </div>
       <div class="stats-top-price">฿${x.revenue.toLocaleString('th-TH')}</div>
     </div>`).join('');
@@ -581,7 +583,7 @@ function renderRestockSuggest(fishData, financeData, year) {
 
   const revenue = _revenueByFish(financeData, year);
   const candidates = fishData
-    .filter(f => f.stock <= LOW_STOCK_THRESHOLD && (revenue[f.id] || 0) > 0)
+    .filter(f => isLowStock(f.stock) && (revenue[f.id] || 0) > 0)
     .map(f => ({ f, revenue: revenue[f.id] || 0, score: (revenue[f.id] || 0) / (f.stock + 1) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
@@ -595,7 +597,7 @@ function renderRestockSuggest(fishData, financeData, year) {
     <div class="stats-top-row">
       <div class="stats-top-rank">${i + 1}</div>
       <div class="stats-top-info">
-        <div class="stats-top-name">${x.f.emoji || '🐟'} ${x.f.name}</div>
+        <div class="stats-top-name">🐟 ${escapeHTML(x.f.name)}</div>
         <div class="stats-top-species">เหลือ ${x.f.stock} ตัว · ขายได้ ฿${x.revenue.toLocaleString('th-TH')}</div>
       </div>
       <div class="stats-top-price" style="color:${x.f.stock === 0 ? '#dc2626' : '#d97706'}">${x.f.stock === 0 ? 'หมดแล้ว' : `เหลือ ${x.f.stock}`}</div>
@@ -633,7 +635,7 @@ function renderDeadStock(fishData, financeData) {
   el.innerHTML = rows.map(x => `
     <div class="stats-top-row">
       <div class="stats-top-info">
-        <div class="stats-top-name">${x.f.emoji || '🐟'} ${x.f.name}</div>
+        <div class="stats-top-name">🐟 ${escapeHTML(x.f.name)}</div>
         <div class="stats-top-species">
           เหลือ ${x.f.stock} ตัว
           ${x.tiedUpValue > 0 ? ` · เงินจม ฿${x.tiedUpValue.toLocaleString('th-TH')}` : ''}

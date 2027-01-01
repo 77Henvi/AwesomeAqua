@@ -4,10 +4,10 @@
 // เฉพาะรายการที่ Facebook รับข้อความแล้ว (กันส่งซ้ำ) ส่วนที่ส่งไม่ถึงเก็บไว้และแจ้งแอดมิน
 //
 // Body: { fish_id: string }
-// ไม่ต้อง verify signature แบบ Messenger เพราะเรียกจาก admin.js (มี Supabase auth ของแอดมินอยู่แล้ว)
-// แต่ยังใช้ Service Role Key ฝั่ง server เท่านั้น ไม่เปิด endpoint ให้ทำอะไรได้เกินขอบเขตนี้
+// Header: Authorization: Bearer <token ของแอดมินที่ล็อกอินอยู่>
 
 const { notifyError } = require('./_shared/errorNotify.js');
+const { getCallerAdmin } = require('./_shared/adminAuth.js');
 
 const {
   MESSENGER_PAGE_TOKEN: TOKEN,
@@ -43,6 +43,11 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Method Not Allowed' }); return; }
   if (!DB_URL || !DB_KEY) { res.status(500).json({ error: 'Missing Supabase config' }); return; }
 
+  if (!(await getCallerAdmin(req).catch(() => null))) {
+    res.status(401).json({ error: 'Unauthorized — ต้อง login แอดมินก่อน' });
+    return;
+  }
+
   let body;
   try {
     body = await getJson(req);
@@ -51,8 +56,8 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const fishId = body?.fish_id;
-  if (!fishId) { res.status(400).json({ error: 'fish_id is required' }); return; }
+  if (!body?.fish_id) { res.status(400).json({ error: 'fish_id is required' }); return; }
+  const fishId = encodeURIComponent(body.fish_id);
 
   try {
     const fishRes = await fetch(`${DB_URL}/rest/v1/fish?id=eq.${fishId}&limit=1`, { headers: DB_HEADS });

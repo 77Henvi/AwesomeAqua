@@ -45,7 +45,7 @@ function formatOrderDate(iso) {
 // ── สถานะถัดไปที่แอดมินกดได้จากสถานะปัจจุบัน (ใช้ตัดสินใจว่าจะโชว์ปุ่มไหน) ──
 function nextActionsForStatus(status) {
   if (status === 'pending')   return ['paid', 'cancelled'];
-  if (status === 'paid')      return [];
+  if (status === 'paid')      return ['pending', 'cancelled']; // กดผิด หรือลูกค้าขอคืนเงิน
   if (status === 'cancelled') return ['pending'];
   return [];
 }

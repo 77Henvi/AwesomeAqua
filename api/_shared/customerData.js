@@ -20,9 +20,28 @@ async function run(table, query, options) {
   }
 }
 
+async function eraseShipments(id) {
+  try {
+    const res = await fetch(`${DB_URL}/rest/v1/orders?psid=eq.${id}&select=id`, { headers: DB_HEADS });
+    if (!res.ok) return `orders: HTTP ${res.status}`;
+    const orderIds = (await res.json()).map((o) => o.id);
+    if (!orderIds.length) return null;
+    return run('shipments', `order_id=in.(${orderIds.join(',')})`, {
+      method: 'PATCH',
+      body: JSON.stringify({ customer_name: 'ลบข้อมูลแล้ว', recipient_phone: null, recipient_address: null, tracking_number: null }),
+    });
+  } catch (err) {
+    return `orders: ${err?.message || err}`;
+  }
+}
+
 // ออเดอร์เก็บยอดไว้ทำบัญชี แต่ตัดทั้ง psid และ customer_id ออก
 // ต้องตัดก่อนลบ customers เพราะ orders.customer_id อ้างถึงแถวนั้นอยู่ ถ้าตัดไม่สำเร็จจะไม่ลบ customers ต่อ
 async function deleteProfile(id) {
+  // พัสดุผูกกับลูกค้าผ่านออเดอร์ ต้องลบชื่อ เบอร์ ที่อยู่ก่อนตัด psid ไม่งั้นจะหาไม่เจออีก
+  const shipmentError = await eraseShipments(id);
+  if (shipmentError) return shipmentError;
+
   const unlinkError = await run('orders', `psid=eq.${id}`, {
     method: 'PATCH',
     body: JSON.stringify({ psid: null, customer_id: null }),

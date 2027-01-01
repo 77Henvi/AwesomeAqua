@@ -287,7 +287,8 @@ async function checkout(psid) {
     return;
   }
 
-  const today = new Date().toLocaleDateString('en-CA');
+  // server ของ Vercel ใช้เวลา UTC ต้องระบุเขตเวลาเอง ไม่งั้นออเดอร์หลังเที่ยงคืนถึง 7 โมงจะลงวันที่ของเมื่อวาน
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
   // หัก stock + บันทึกรายรับ ทีละตัวผ่าน RPC เดียวกับฝั่งแอดมิน (atomic, ล็อกแถวกันแข่งกันขาย)
   // ถ้าสต็อกหลุดไประหว่างที่ลูกค้ากำลังกดยืนยัน (เช่นแอดมินขายพร้อมกันพอดี) รายการนั้นจะถูกข้าม

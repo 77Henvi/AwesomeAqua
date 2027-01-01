@@ -1,9 +1,9 @@
 // scripts/modules/customers.js
 // หน้า "ลูกค้า" — CRM แบบเบาๆ ตาม spec (ไม่ใช่ enterprise CRM)
 // ดึงจาก view `customer_stats` (คำนวณสดจาก orders/finance/fish ทุกครั้ง ไม่เก็บ state ซ้ำซ้อน)
-// ดู docs/PHASE2_CRM_LOST_SALE_SETUP.md
 import { supabase } from '../../supabase.js';
-import { showToast, adminEmpty } from '../shared/utils.js';
+import { adminEmpty, escapeHTML } from '../shared/utils.js';
+import { notify, once, baht, fetchAll } from '../shared/adminUtils.js';
 
 let _customers = [];
 let _segmentFilter = 'all';
@@ -31,20 +31,20 @@ const SEGMENT_META = {
 };
 
 export async function loadCustomers() {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAll(() => supabase
     .from('customer_stats')
     .select('*')
-    .order('total_spend', { ascending: false });
+    .order('total_spend', { ascending: false })
+    .order('customer_id'));
 
   if (error) {
-    // relation ไม่มีอยู่ = ยังไม่ได้รัน SQL Phase 2 — บอกตรงๆ ไม่ใช่ error ทั่วไป
-    const el = document.getElementById('customers-list');
-    if (el) el.innerHTML = adminEmpty('<i class="ph ph-database"></i>',
-      'ยังไม่พบตาราง customer_stats — ต้องรัน SQL ใน docs/PHASE2_CRM_LOST_SALE_SETUP.md ก่อน');
+    console.error('โหลดลูกค้าไม่สำเร็จ:', error);
+    document.getElementById('customers-list').innerHTML =
+      adminEmpty('<i class="ph ph-warning-circle"></i>', 'โหลดรายชื่อลูกค้าไม่สำเร็จ เช็คอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่');
     return;
   }
 
-  _customers = (data || []).map(c => ({ ...c, segment: computeSegment(c) }));
+  _customers = data.map(c => ({ ...c, segment: computeSegment(c) }));
   renderCustomers();
 }
 
@@ -72,10 +72,10 @@ export function renderCustomers() {
     return `
       <div class="customer-row" onclick="openCustomerModal('${c.customer_id}')">
         <div class="customer-row-main">
-          <div class="customer-row-name">${name}</div>
+          <div class="customer-row-name">${escapeHTML(name)}</div>
           <div class="customer-row-sub">
-            ${c.order_count} ออเดอร์ · ฿${Number(c.total_spend).toLocaleString('th-TH')}
-            ${c.favorite_species ? ` · ชอบ${c.favorite_species}` : ''}
+            ${c.order_count} ออเดอร์ · ${baht(c.total_spend)}
+            ${c.favorite_species ? ` · ชอบ${escapeHTML(c.favorite_species)}` : ''}
           </div>
         </div>
         <span class="customer-segment-badge" style="background:${meta.color}1a;color:${meta.color};">${meta.label}</span>
@@ -106,7 +106,7 @@ export function closeCustomerModal() {
   document.getElementById('customerModal').classList.remove('open');
 }
 
-export async function saveCustomer() {
+export const saveCustomer = () => once('customer', async () => {
   const id = document.getElementById('custModalId').value;
   const payload = {
     name:          document.getElementById('custModalName').value.trim() || null,
@@ -118,10 +118,10 @@ export async function saveCustomer() {
 
   const { error } = await supabase.from('customers').update(payload).eq('id', id);
   if (error) {
-    showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444;"></i> บันทึกไม่สำเร็จ');
+    notify('err', 'บันทึกไม่สำเร็จ');
     return;
   }
-  showToast('<i class="ph-fill ph-check-circle" style="color:#10b981;"></i> บันทึกแล้ว');
+  notify('ok', 'บันทึกแล้ว');
   closeCustomerModal();
   loadCustomers();
-}
+}, 'btnSaveCustomer');

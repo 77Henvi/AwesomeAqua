@@ -1,99 +1,66 @@
 import { supabase }                       from '../supabase.js';
-import { showToast, paginate, renderPager } from './shared/utils.js';
-import { LOW_STOCK_THRESHOLD }            from './shared/calc.js';
+import { paginate, renderPager, escapeHTML, adminEmpty } from './shared/utils.js';
+import { notify, baht, fetchAll, isAuthError } from './shared/adminUtils.js';
+import { isLowStock, smoothPath }         from './shared/calc.js';
 import { previewNewImage, previewEditImage } from './shared/image.js';
 import { toggleTag }                      from './shared/tags.js';
-import { renderStats, renderFinanceChart }                   from './modules/stats.js';
+import { renderStats, renderFinanceChart } from './modules/stats.js';
 import { initAds }                       from './modules/ads.js';
 import { renderAdminUsers, addAdminUser, removeAdminUser } from './modules/adminUsers.js';
-import { loadOrders, setOrderStatusFilter, updateOrderStatus, askCancelReason, closeLostReasonModal, confirmCancelWithReason } from './modules/orders.js';
-import { loadShipments, setShipmentStatusFilter, toggleShipmentGroup, setShipmentView, clearShipmentDateFilter } from './modules/shipping.js';
+import { loadOrders, renderOrders, getOrders, setOrderStatusFilter, updateOrderStatus, openOrderParcel,
+         askCancelReason, closeLostReasonModal, confirmCancelWithReason } from './modules/orders.js';
+import { loadShipments, getShipmentGroups, setShipmentStatusFilter, toggleShipmentGroup, setShipmentView, clearShipmentDateFilter,
+         openParcelModal, editParcel, closeParcelModal, saveParcel, deleteParcel } from './modules/shipping.js';
 import { loadCustomers, setCustomerSegmentFilter, openCustomerModal, closeCustomerModal, saveCustomer } from './modules/customers.js';
 import { calcPricePreview, profitCell }  from './modules/profit.js';
 import { openSaleModal }                 from './modules/sale.js';
 import { loadFinanceFromDB, getFinanceData, getProfitMap,
-         renderTodayFinance, renderFinancePage, onFinMonthChange, setFinFilter,
-         openFinanceModal, closeFinanceModal, saveFinanceModal,
-         showDayBreakdown, addFinance, deleteFinance,
-         bindFinanceWindowFunctions }     from './modules/finance.js';
-import { archiveFish as _archiveFish, restoreFish as _restoreFish,
-         hardDeleteFish as _hardDeleteFish }  from './modules/fishArchive.js';
-import { openRestockModal as _openRestockModal, closeRestockModal,
-         calcRestockTotal, confirmRestock as _confirmRestock } from './modules/restock.js';
+         renderTodayFinance, renderFinancePage } from './modules/finance.js';
+import { archiveFish, restoreFish, hardDeleteFish } from './modules/fishArchive.js';
+import { openStockModal, closeStockModal, setStockMode, updateStockPreview, saveStock } from './modules/restock.js';
 import { addFish as _addFish, updateAddFishTotal, clearForm, handleComingSoon,
          openEditModal as _openEditModal, closeEditModal,
          saveEdit as _saveEdit, toggleSyncTag,
          viewPriceHistory, closePriceHistoryModal } from './modules/fishForm.js';
 import { openFishStatsModal as _openFishStatsModal, closeFishStatsModal } from './modules/fishStats.js';
+import { renderToday }                   from './modules/today.js';
 
-// ── Expose ไว้บน window ──
-window.hideLoader = function() {
-  const loader = document.getElementById('global-loader');
-  if (loader) loader.classList.add('hidden');
-};
+const fishById = (id) => fishData.find(f => f.id === id);
+const addFish  = () => _addFish(() => toggleAddPanel(false));
 
-setTimeout(() => {
-    hideLoader();
-  }, 3000);
+// ── ฟังก์ชันที่ admin.html และ HTML ที่สร้างจากแต่ละโมดูลเรียกผ่าน onclick ──
+Object.assign(window, {
+  adminLogin, adminLogout, switchTab,
+  // ปลา
+  addFish, archiveFish, restoreFish, hardDeleteFish,
+  openEditModal: (id) => _openEditModal(id, fishData),
+  saveEdit: () => _saveEdit(fishData),
+  closeEditModal, viewPriceHistory, closePriceHistoryModal, clearForm, toggleTag, toggleSyncTag,
+  previewNewImage, previewEditImage, handleComingSoon, calcPricePreview, toggleAddPanel,
+  setStockFilter, onFishPageChange, onFishSearchInput,
+  openFishStatsModal: (id) => _openFishStatsModal(id, fishData, getFinanceData()),
+  closeFishStatsModal,
+  // ขาย / สต็อก
+  openSale: (id) => openSaleModal(fishData, id),
+  openStock: (id, mode) => openStockModal(fishById(id), mode),
+  adjustFromEdit,
+  closeStockModal, setStockMode, updateStockPreview, saveStock,
+  // ออเดอร์ / จัดส่ง / ลูกค้า / แอดมิน
+  setOrderStatusFilter, updateOrderStatus, openOrderParcel, askCancelReason, closeLostReasonModal, confirmCancelWithReason,
+  setShipmentStatusFilter, toggleShipmentGroup, setShipmentView, clearShipmentDateFilter,
+  openParcelModal, editParcel, closeParcelModal, saveParcel, deleteParcel,
+  setCustomerSegmentFilter, openCustomerModal, closeCustomerModal, saveCustomer,
+  addAdminUser, removeAdminUser,
+});
 
-window.adminLogin       = adminLogin;
-window.adminLogout      = adminLogout;
-window.addFish          = addFish;
-window.archiveFish      = archiveFish;
-window.restoreFish      = restoreFish;
-window.hardDeleteFish   = hardDeleteFish;
-window.saveEdit         = saveEdit;
-window.openEditModal    = openEditModal;
-window.closeEditModal   = closeEditModal;
-window.viewPriceHistory       = viewPriceHistory;
-window.closePriceHistoryModal = closePriceHistoryModal;
-window.clearForm        = clearForm;
-window.toggleTag        = toggleTag;
-window.toggleSyncTag    = toggleSyncTag; 
-window.previewNewImage  = previewNewImage;
-window.previewEditImage = previewEditImage;
-window.handleComingSoon = handleComingSoon;
-window.openSaleModal    = openSaleModal;
-window.openSale         = openSale;
-window.openFishStatsModal  = openFishStatsModal;
-window.closeFishStatsModal = closeFishStatsModal;
-
-bindFinanceWindowFunctions(); // ผูก onFinMonthChange, setFinFilter, openFinanceModal ฯลฯ (ดู modules/finance.js)
-
-// ── Expose ใหม่สำหรับ Quick Restock และ Calendar ──
-window.openRestockModal = openRestockModal;
-window.closeRestockModal = closeRestockModal;
-window.calcRestockTotal = calcRestockTotal;
-window.confirmRestock   = confirmRestock;
-
-// ── UI helpers (called from inline onclick in HTML) ──
-window.switchTab        = switchTab;
-window.setOrderStatusFilter = setOrderStatusFilter;
-window.updateOrderStatus    = updateOrderStatus;
-window.setShipmentStatusFilter = setShipmentStatusFilter;
-window.toggleShipmentGroup     = toggleShipmentGroup;
-window.setShipmentView         = setShipmentView;
-window.clearShipmentDateFilter = clearShipmentDateFilter;
-window.loadShipments           = loadShipments;
-window.askCancelReason        = askCancelReason;
-window.closeLostReasonModal   = closeLostReasonModal;
-window.confirmCancelWithReason = confirmCancelWithReason;
-window.setCustomerSegmentFilter = setCustomerSegmentFilter;
-window.openCustomerModal        = openCustomerModal;
-window.closeCustomerModal       = closeCustomerModal;
-window.saveCustomer             = saveCustomer;
-window.addAdminUser     = addAdminUser;
-window.removeAdminUser  = removeAdminUser;
-window.renderFishTable  = renderFishTable; // แก้บั๊กเดิม: ช่องค้นหาปลา (oninput) เรียกฟังก์ชันนี้แต่ไม่เคยถูก bind ไว้เลย
-window.toggleAddPanel   = toggleAddPanel;
-window.calcPricePreview = calcPricePreview;
-window.setStockFilter   = setStockFilter;
-window.onFishPageChange   = onFishPageChange;
-window.onFishSearchInput  = onFishSearchInput;
+// ทุกหน้าใช้ข้อมูลชุดเดียวกัน บันทึกอะไรก็ตามแล้วโหลดใหม่พร้อมกัน ตัวเลขจึงไม่ค้างของเก่า
+document.addEventListener('shop:changed', reloadAll);
 
 // ── State ──
 let fishData     = [];
-let profitMap    = {}; // { fish_id: number } — sync มาจาก getProfitMap() ทุกครั้งที่โหลดการเงินใหม่
+const loaded     = { fish: false, finance: false, orders: false, parcels: false }; // ส่วนที่โหลดสำเร็จแล้ว
+let loadedAt     = 0;
+let _tab         = 'home';
 let _stockFilter = 'all';
 let _fishPage     = 1;
 const FISH_PAGE_SIZE = 15;
@@ -109,7 +76,11 @@ async function adminLogin() {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    err.innerHTML  = '<i class="ph-fill ph-x-circle" style="color:#ef4444; font-size:1.1em; vertical-align:-2px;"></i> ' + error.message;
+    console.warn('เข้าสู่ระบบไม่สำเร็จ:', error);
+    err.textContent = error.code === 'invalid_credentials' ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+      : error.status === 429 ? 'ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่'
+      : error.name === 'AuthRetryableFetchError' ? 'ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'
+      : 'เข้าสู่ระบบไม่สำเร็จ: ' + error.message;
     err.style.display = 'block';
     return;
   }
@@ -144,41 +115,44 @@ async function adminLogout(skipConfirm = false) {
 function showDashboard() {
   document.body.classList.add('logged-in');
   _setDateHeaders();
-  loadFishFromDB();
-  refreshFinance();
+  const saved = location.hash.slice(1); // รีเฟรชแล้วอยู่หน้าเดิม
+  switchTab(document.getElementById('page-' + saved) ? saved : 'home');
 }
 
 // ════════════════════════════════════════════
-//   LOAD DATA & PROFIT CALCULATION
-//   (logic จริงอยู่ที่ scripts/modules/finance.js)
+//   LOAD DATA
 // ════════════════════════════════════════════
-function refreshFinance() {
-  return loadFinanceFromDB(() => {
-    profitMap = getProfitMap(); // sync ให้ renderFishTable() อ่านค่าล่าสุดได้
-    if (fishData.length > 0) renderFishTable(); // รีเรนเดอร์ตารางปลาเพื่ออัปเดตกำไรสะสม
-    renderAdminStats();
-    // ข้อมูลการเงินโหลดเสร็จช้ากว่าปลา (เรียกคู่ขนานกันใน showDashboard) —
-    // รีเฟรชกราฟ shortcut บนหน้าแรกอีกครั้งตรงนี้ กันกรณีโหลดไม่ทันตอน renderDashboardCards() รอบแรก
-    renderFinanceChart(getFinanceData(), new Date().getFullYear(), 'dash-fin-chart', 'dash-fin-legend');
-  });
+async function reloadAll() {
+  loadedAt = Date.now();
+  const [fish, finance, orders, parcels] = await Promise.all([
+    loadFishFromDB(), loadFinanceFromDB(), loadOrders(), loadShipments(),
+  ]);
+  loaded.fish    ||= fish;
+  loaded.finance ||= finance;
+  loaded.orders  ||= orders;
+  loaded.parcels ||= parcels;
+  renderAll();
+  if (_tab === 'customers') loadCustomers();
 }
 
+/** โหลดปลา คืน false ถ้าโหลดไม่สำเร็จ (ของเดิมบนจอไม่ถูกแตะ) */
 async function loadFishFromDB() {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAll(() => supabase
     .from('fish')
     .select('*')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id'));
 
   if (error) {
-    // 401/PGRST301 = token หมดอายุ/ใช้ไม่ได้แล้ว (เจอบ่อยตอนเปิดค้างไว้นาน) — เด้งกลับไปหน้า login
+    // token หมดอายุ/ใช้ไม่ได้แล้ว (เจอบ่อยตอนเปิดค้างไว้นาน) — เด้งกลับไปหน้า login
     // ให้เอง แทนที่จะปล่อยให้ค้างอยู่ที่หน้า dashboard ที่โหลดข้อมูลไม่ได้ตลอดไป
-    if (error.code === '401' || error.status === 401 || /jwt|401/i.test(error.message || '')) {
-      showToast('<i class="ph-fill ph-warning-circle" style="color:#f59e0b;"></i> เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+    if (isAuthError(error)) {
+      notify('warn', 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
       await adminLogout(true); // true = ข้าม confirm() เพราะไม่ใช่การกดออกเองของผู้ใช้
-      return;
+      return false;
     }
-    showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444; font-size:1.1em; vertical-align:-2px;"></i> โหลดข้อมูลไม่ได้');
-    return;
+    notify('err', 'โหลดข้อมูลปลาไม่ได้');
+    return false;
   }
 
   fishData = data.map(f => ({
@@ -206,26 +180,27 @@ async function loadFishFromDB() {
     body_shape:       f.body_shape || null,
     feeding_behavior: f.feeding_behavior || null,
     is_premium:       f.is_premium || false,
-    premium_factors:  f.premium_factors || null
+    premium_factors:  f.premium_factors || null,
+    continent:        f.continent || null,
+    country:          f.country || null,
+    origin_region:    f.origin_region || null,
   }));
-
-  renderAll();
-
-  setTimeout(() => { hideLoader(); }, 300);
+  return true;
 }
 
 function renderAll() {
+  renderToday({
+    orders:  loaded.orders  ? getOrders()         : null,
+    parcels: loaded.parcels ? getShipmentGroups() : null,
+    fish:    loaded.fish    ? fishData            : null,
+  });
   renderAdminStats();
-  renderFishTable();
-  renderFinancePage();
   renderDashboardCards();
-}
-
-// ════════════════════════════════════════════
-//   ADD FISH (logic จริงอยู่ที่ scripts/modules/fishForm.js)
-// ════════════════════════════════════════════
-function addFish() {
-  return _addFish(() => { toggleAddPanel(false); loadFishFromDB(); refreshFinance(); });
+  if (loaded.finance) renderTodayFinance();
+  if (loaded.fish) renderFishTable();
+  renderFinancePage();
+  renderOrders(); // ปุ่มพัสดุบนการ์ดออเดอร์ขึ้นกับรายการจัดส่ง
+  if (_tab === 'stats') renderStats(fishData, getFinanceData());
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -241,30 +216,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (submitBtn) submitBtn.addEventListener('click', addFish);
 });
 
-// ════════════════════════════════════════════
-//   QUICK RESTOCK (Spec 1)
-// ════════════════════════════════════════════
-// ════════════════════════════════════════════
-//   เติมสต็อก (logic จริงอยู่ที่ scripts/modules/restock.js)
-// ════════════════════════════════════════════
-function openRestockModal(id) { return _openRestockModal(id, fishData); }
-function confirmRestock()     { return _confirmRestock(fishData, () => { loadFishFromDB(); refreshFinance(); }); }
-
-// ════════════════════════════════════════════
-//   เลิกขาย / เปิดขายอีกครั้ง / ลบถาวร
-//   (logic จริงอยู่ที่ scripts/modules/fishArchive.js)
-// ════════════════════════════════════════════
-function archiveFish(id)    { return _archiveFish(id, loadFishFromDB); }
-function restoreFish(id)    { return _restoreFish(id, loadFishFromDB); }
-function hardDeleteFish(id) { return _hardDeleteFish(id, () => { loadFishFromDB(); refreshFinance(); }); }
-
-// ════════════════════════════════════════════
-//   SAVE EDIT
-// ════════════════════════════════════════════
-// ════════════════════════════════════════════
-//   SAVE EDIT (logic จริงอยู่ที่ scripts/modules/fishForm.js)
-// ════════════════════════════════════════════
-function saveEdit() { return _saveEdit(fishData, () => { loadFishFromDB(); refreshFinance(); }); }
+// จากหน้าต่างแก้ไขปลา ไปปรับสต็อก (สต็อกแก้ในฟอร์มแก้ไขไม่ได้ กันทับยอดที่บอทเพิ่งขาย)
+function adjustFromEdit() {
+  const fish = fishById(document.getElementById('editFishId').value);
+  closeEditModal();
+  openStockModal(fish, 'adjust');
+}
 
 // ════════════════════════════════════════════
 //   STATS
@@ -273,53 +230,35 @@ function renderAdminStats() {
   const active   = fishData.filter(f => !f.is_archived);
   const total    = active.length;
   const inStock  = active.filter(f => f.stock > 0).length;
-  const lowStock = active.filter(f => f.stock > 0 && f.stock <= 5).length;
-  const outStock = active.filter(f => f.stock === 0).length;
   const totalQty = active.reduce((sum, f) => sum + (f.stock || 0), 0);
 
-  // อัปเดตข้อมูลบน Quixotic Bento Grid
-  const totalSpeciesEl = document.getElementById('dashTotalSpecies');
-  if (totalSpeciesEl) totalSpeciesEl.textContent = `${total} ชนิด`;
+  document.getElementById('dashTotalSpecies').textContent = `${total} ชนิด`;
+  document.getElementById('dashInStockVal').textContent = `${inStock} ชนิด`;
+  document.getElementById('dashTotalQty').textContent = `${totalQty.toLocaleString('th-TH')} ตัวในตู้`;
+  document.getElementById('dashOutStock').textContent = `หมด ${total - inStock} ชนิด`;
+  document.getElementById('dashInStockPercent').textContent = `${total ? Math.round((inStock / total) * 100) : 0}% Active`;
 
-  const inStockValEl = document.getElementById('dashInStockVal');
-  if (inStockValEl) inStockValEl.textContent = `${inStock} ชนิด (${totalQty.toLocaleString('th-TH')} ตัว)`;
+  if (!loaded.finance) return;
+  const netEl = document.getElementById('dashNetProfitDisplay');
+  const net = getFinanceData().reduce((sum, r) => sum + (r.type === 'income' ? r.amount : -r.amount), 0);
+  netEl.textContent = baht(net);
+  netEl.style.color = net >= 0 ? '#0f172a' : '#ef4444';
+  renderNetSpark();
+}
 
-  const inStockPctEl = document.getElementById('dashInStockPercent');
-  if (inStockPctEl) {
-    const pct = total > 0 ? Math.round((inStock / total) * 100) : 0;
-    inStockPctEl.textContent = `${pct}% Active`;
-  }
-
-  // คำนวณ Net Profit ใน Financial Goal
-  const finData = getFinanceData();
-  const netProfitEl = document.getElementById('dashNetProfitDisplay');
-  if (netProfitEl && Array.isArray(finData)) {
-    const net = finData.reduce((sum, r) => sum + (r.type === 'income' ? (r.amount || 0) : -(r.amount || 0)), 0);
-    netProfitEl.textContent = `฿${net.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    netProfitEl.style.color = net >= 0 ? '#0f172a' : '#ef4444';
-  }
-
-  const adminStatsEl = document.getElementById('adminStats');
-  if (adminStatsEl) {
-    adminStatsEl.innerHTML = `
-      <div class="admin-stat-card stat-card-total">
-        <div class="admin-stat-icon"><i class="ph ph-fish-simple"></i></div>
-        <div><div class="admin-stat-num">${total}</div><div class="admin-stat-label">ชนิดปลาทั้งหมด</div></div>
-      </div>
-      <div class="admin-stat-card stat-card-ok">
-        <div class="admin-stat-icon"><i class="ph ph-check-circle"></i></div>
-        <div><div class="admin-stat-num">${inStock}</div><div class="admin-stat-label">มีในสต็อก</div></div>
-      </div>
-      <div class="admin-stat-card stat-card-low">
-        <div class="admin-stat-icon"><i class="ph ph-warning-circle"></i></div>
-        <div><div class="admin-stat-num">${lowStock}</div><div class="admin-stat-label">สต็อกเหลือน้อย</div></div>
-      </div>
-      <div class="admin-stat-card stat-card-out">
-        <div class="admin-stat-icon"><i class="ph ph-x-circle"></i></div>
-        <div><div class="admin-stat-num">${outStock}</div><div class="admin-stat-label">หมดสต็อก</div></div>
-      </div>
-    `;
-  }
+// เส้นกำไรสะสม ณ สิ้นเดือน ย้อนหลัง 12 เดือน
+function renderNetSpark() {
+  const now = new Date();
+  const points = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return getFinanceData().reduce((s, r) =>
+      (r.date || '').slice(0, 7) <= month ? s + (r.type === 'income' ? r.amount : -r.amount) : s, 0);
+  });
+  const min = Math.min(...points), range = Math.max(...points) - min || 1;
+  const line = smoothPath(points.map((v, i) => ({ x: (200 / 11) * i, y: 41 - ((v - min) / range) * 37 })));
+  document.getElementById('dashSparkLine').setAttribute('d', line);
+  document.getElementById('dashSparkArea').setAttribute('d', `${line} L200,45 L0,45 Z`);
 }
 
 // ════════════════════════════════════════════
@@ -327,10 +266,10 @@ function renderAdminStats() {
 // ════════════════════════════════════════════
 function renderDashboardCards() {
   const lowEl    = document.getElementById('dash-lowstock');
-  const lowItems = fishData.filter(f => !f.is_archived && f.stock <= LOW_STOCK_THRESHOLD && f.priceMin > 0);
+  const lowItems = fishData.filter(f => !f.is_archived && isLowStock(f.stock) && f.priceMin > 0);
 
   if (!lowItems.length) {
-    lowEl.innerHTML = _empty('<i class="ph ph-confetti"></i>', 'สต็อกครบทุกรายการ');
+    lowEl.innerHTML = adminEmpty('<i class="ph ph-confetti"></i>', 'สต็อกครบทุกรายการ');
   } else {
     lowEl.innerHTML = lowItems.slice(0, 5).map(f => {
       const cls  = f.stock === 0 ? 'out' : 'low';
@@ -338,12 +277,12 @@ function renderDashboardCards() {
       return `
         <div class="dash-mini-row" style="align-items:center;">
           <div style="flex:1;">
-            <div class="dash-mini-name"><i class="ph ph-fish-simple" style="color:var(--royal-blue);margin-right:4px;"></i>${f.name}</div>
-            <div class="dash-mini-sub">${f.species || '—'}</div>
+            <div class="dash-mini-name"><i class="ph ph-fish-simple" style="color:var(--royal-blue);margin-right:4px;"></i>${escapeHTML(f.name)}</div>
+            <div class="dash-mini-sub">${escapeHTML(f.species || '—')}</div>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
             <span class="admin-stock-badge ${cls}">${text}</span>
-            <button class="btn-restock-tiny" onclick="openRestockModal('${f.id}')">+ เติม</button>
+            <button class="btn-restock-tiny" onclick="openStock('${f.id}')">+ เติม</button>
           </div>
         </div>`;
     }).join('');
@@ -352,16 +291,16 @@ function renderDashboardCards() {
   const recEl = document.getElementById('dash-recent');
   const recentActive = fishData.filter(f => !f.is_archived);
   if (!recentActive.length) {
-    recEl.innerHTML = _empty('<i class="ph ph-fish-simple"></i>', 'ยังไม่มีปลา');
+    recEl.innerHTML = adminEmpty('<i class="ph ph-fish-simple"></i>', 'ยังไม่มีปลา');
   } else {
     recEl.innerHTML = recentActive.slice(0, 5).map(f => `
       <div class="dash-mini-row">
         <div>
-          <div class="dash-mini-name"><i class="ph ph-fish-simple" style="color:var(--royal-blue);margin-right:4px;"></i>${f.name}</div>
-          <div class="dash-mini-sub">${f.species || '—'}</div>
+          <div class="dash-mini-name"><i class="ph ph-fish-simple" style="color:var(--royal-blue);margin-right:4px;"></i>${escapeHTML(f.name)}</div>
+          <div class="dash-mini-sub">${escapeHTML(f.species || '—')}</div>
         </div>
         <span style="font-size:0.82rem;font-weight:600;color:var(--royal-blue);font-family:var(--font-number);">
-          ฿${(f.priceMin || 0).toLocaleString('th-TH')}
+          ${baht(f.priceMin)}
         </span>
       </div>`).join('');
   }
@@ -374,16 +313,14 @@ function renderDashboardCards() {
 //   FISH TABLE (คอลัมน์กำไรสะสม - Spec 2)
 // ════════════════════════════════════════════
 function renderFishTable() {
-  _ensureProfitHeader();
-  _ensureAccProfitHeader();
-
-  const q    = (document.getElementById('fishSearch')?.value || '').toLowerCase();
+  const profitMap = getProfitMap();
+  const q    = document.getElementById('fishSearch').value.trim().toLowerCase();
   const list = fishData.filter(f => {
-    const match = (f.name + ' ' + (f.species || '')).toLowerCase().includes(q);
+    const match = [f.name, f.name_en, f.species].filter(Boolean).join(' ').toLowerCase().includes(q);
     if (_stockFilter === 'archived') return match && f.is_archived;
     if (f.is_archived) return false; // ปลาที่เลิกขายแล้วไม่ต้องแสดงในแท็บอื่น
-    if (_stockFilter === 'ok')  return match && f.stock > 5;
-    if (_stockFilter === 'low') return match && f.stock > 0 && f.stock <= 5;
+    if (_stockFilter === 'ok')  return match && !isLowStock(f.stock);
+    if (_stockFilter === 'low') return match && f.stock > 0 && isLowStock(f.stock);
     if (_stockFilter === 'out') return match && f.stock === 0;
     return match;
   });
@@ -396,7 +333,7 @@ function renderFishTable() {
   if (!list.length) {
     const icon = q ? 'ph-magnifying-glass-minus' : _stockFilter === 'archived' ? 'ph-archive' : 'ph-fish-simple';
     const msg  = q ? 'ไม่พบปลาที่ค้นหา' : _stockFilter === 'archived' ? 'ยังไม่มีปลาที่เลิกขาย' : 'ยังไม่มีปลาครับ';
-    tbody.innerHTML = `<tr><td colspan="8">${_empty(`<i class="ph ${icon}"></i>`, msg)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8">${adminEmpty(`<i class="ph ${icon}"></i>`, msg)}</td></tr>`;
     if (pagerEl) pagerEl.innerHTML = '';
     return;
   }
@@ -406,13 +343,13 @@ function renderFishTable() {
   renderPager(pagerEl, { page, totalPages, total }, 'onFishPageChange', FISH_PAGE_SIZE);
 
   tbody.innerHTML = pageList.map(f => {
-    const sc   = f.stock === 0 ? 'out' : f.stock <= 5 ? 'low' : 'ok';
-    const st = f.stock === 0 ? '<i class="ph ph-x-circle"></i> หมด' : f.stock <= 5 ? `<i class="ph ph-warning-circle"></i> ${f.stock} ตัว` : `<i class="ph ph-check-circle"></i> ${f.stock} ตัว`;
+    const sc   = f.stock === 0 ? 'out' : isLowStock(f.stock) ? 'low' : 'ok';
+    const st = f.stock === 0 ? '<i class="ph ph-x-circle"></i> หมด' : isLowStock(f.stock) ? `<i class="ph ph-warning-circle"></i> ${f.stock} ตัว` : `<i class="ph ph-check-circle"></i> ${f.stock} ตัว`;
     const lvMap = { 'มือใหม่': 'easy', 'ปานกลาง': 'medium', 'ผู้เชี่ยวชาญ': 'hard' };
     const lvCls = lvMap[f.level] || '';
     
     const imgCell = f.image
-      ? `<img src="${f.image}" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;">`
+      ? `<img src="${escapeHTML(f.image)}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:8px;">`
       : `<div style="width:44px;height:44px;background:#f1f5f9;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:1.5rem;"><i class="ph ph-image"></i></div>`;
 
     // คำนวณการแสดงผลกำไรสะสม
@@ -420,27 +357,25 @@ function renderFishTable() {
     if (profitMap[f.id] !== undefined) {
       const p = profitMap[f.id];
       const cls = p > 0 ? 'color:#10b981' : p < 0 ? 'color:#ef4444' : 'color:#64748b';
-      accProfHTML = `<span style="font-family:var(--font-number);font-weight:700;${cls}">${p > 0 ? '+' : ''}฿${p.toLocaleString('th-TH')}</span>`;
+      accProfHTML = `<span style="font-family:var(--font-number);font-weight:700;${cls}">${p > 0 ? '+' : ''}${baht(p)}</span>`;
     }
 
     return `
       <tr>
-        <td>${imgCell}</td>
-        <td>
-        <strong>${f.name}</strong>
-        <br><small style="color:var(--gray)">${f.species || '—'}</small>
+        <td class="cell-img">${imgCell}</td>
+        <td class="cell-name">
+        <strong>${escapeHTML(f.name)}</strong>
+        <br><small style="color:var(--gray)">${escapeHTML(f.species || '—')}</small>
         ${f.sizeMin || f.sizeMax ? `<br><small style="color:var(--bright-blue)">📏 ${f.sizeMin || '?'}${f.sizeMax && f.sizeMax !== f.sizeMin ? '–' + f.sizeMax : ''} นิ้ว</small>` : ''}
       </td>
-        <td style="font-family:var(--font-number);font-weight:600;color:var(--royal-blue);">
-          ฿${(f.priceMin || 0).toLocaleString('th-TH')}${f.priceMax ? ' – ฿' + f.priceMax.toLocaleString('th-TH') : ''}
+        <td data-label="ราคา" style="font-family:var(--font-number);font-weight:600;color:var(--royal-blue);">
+          ${baht(f.priceMin)}${f.priceMax ? ' – ' + baht(f.priceMax) : ''}
         </td>
-        <td style="font-family:var(--font-number);font-weight:600;">
-          ${profitCell(f)}
-        </td>
-        <td>${accProfHTML}</td>
-        <td><span class="admin-stock-badge ${sc}">${st}</span></td>
-        <td><span class="admin-level-badge ${lvCls}">${f.level}</span></td>
-        <td>
+        <td data-label="กำไร/ตัว" style="font-family:var(--font-number);font-weight:600;"><div>${profitCell(f)}</div></td>
+        <td data-label="กำไรสะสม">${accProfHTML}</td>
+        <td data-label="สต็อก"><span class="admin-stock-badge ${sc}">${st}</span></td>
+        <td data-label="ระดับ"><span class="admin-level-badge ${lvCls}">${escapeHTML(f.level)}</span></td>
+        <td class="cell-actions">
           <div class="row-actions">
             <button class="action-btn" style="background:#7c3aed;color:#fff;border:none;" onclick="openFishStatsModal('${f.id}')" title="ดูสถิติกำไร/ต้นทุนรายเดือน"><i class="ph ph-chart-line-up"></i> <span class="action-btn-label">สถิติ</span></button>
             ${f.is_archived ? `
@@ -448,6 +383,7 @@ function renderFishTable() {
               <button class="action-btn action-delete" onclick="hardDeleteFish('${f.id}')" title="ลบถาวร"><i class="ph ph-trash"></i></button>
             ` : `
               <button class="action-btn" style="background:#059669;color:#fff;border:none;" onclick="openSale('${f.id}')"><i class="ph ph-shopping-cart-simple"></i> <span class="action-btn-label">ขาย</span></button>
+              <button class="action-btn action-edit"   onclick="openStock('${f.id}')" title="รับปลาเข้า / ปลาตาย / ปรับจำนวน"><i class="ph ph-package"></i> <span class="action-btn-label">สต็อก</span></button>
               <button class="action-btn action-edit"   onclick="openEditModal('${f.id}')"><i class="ph ph-pencil-simple"></i> <span class="action-btn-label">แก้ไข</span></button>
               <button class="action-btn action-delete" onclick="archiveFish('${f.id}')"><i class="ph ph-archive"></i> <span class="action-btn-label">เลิกขาย</span></button>
             `}
@@ -457,78 +393,21 @@ function renderFishTable() {
   }).join('');
 }
 
-function _ensureAccProfitHeader() {
-  const thead = document.querySelector('#fishTableBody')?.closest('table')?.querySelector('thead tr');
-  if (!thead || thead.querySelector('.th-acc-profit')) return;
-  const profitTh = thead.querySelector('.th-profit');
-  if (profitTh) {
-    const th = document.createElement('th');
-    th.className = 'th-acc-profit';
-    th.textContent = 'กำไรสะสม';
-    profitTh.after(th);
-  }
-}
-
-function _ensureProfitHeader() {
-  const thead = document.querySelector('#fishTableBody')?.closest('table')?.querySelector('thead tr');
-  if (!thead) return;
-  if (thead.querySelector('.th-profit')) return;
-
-  const ths = thead.querySelectorAll('th');
-  const priceTh = ths[2];
-  const th = document.createElement('th');
-  th.className = 'th-profit';
-  th.textContent = 'กำไร';
-  if (priceTh && priceTh.nextSibling) {
-    thead.insertBefore(th, priceTh.nextSibling);
-  } else {
-    thead.appendChild(th);
-  }
-}
-
-function openSale(id) {
-  const f = fishData.find(x => x.id === id);
-  if (!f) return;
-  openSaleModal(f, () => {
-    loadFishFromDB();
-    refreshFinance();
-  });
-}
-
-// ════════════════════════════════════════════
-//   สถิติรายตัว (กราฟกำไร/ต้นทุนรายเดือน — logic จริงอยู่ที่ modules/fishStats.js)
-// ════════════════════════════════════════════
-function openFishStatsModal(id) {
-  _openFishStatsModal(id, fishData, getFinanceData());
-}
-
-// ════════════════════════════════════════════
-//   EDIT MODAL (logic จริงอยู่ที่ scripts/modules/fishForm.js)
-// ════════════════════════════════════════════
-function openEditModal(id) { return _openEditModal(id, fishData); }
-
-
 // ════════════════════════════════════════════
 //   UI HELPERS
 // ════════════════════════════════════════════
 function switchTab(tab) {
-  document.querySelectorAll('.admin-page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.admin-nav-tab, .dock-btn, .bnav-item').forEach(b => b.classList.remove('active'));
-  document.getElementById('page-' + tab)?.classList.add('active');
-  document.getElementById('nav-'  + tab)?.classList.add('active');
-  document.getElementById('dock-' + tab)?.classList.add('active');
-  document.getElementById('bnav-' + tab)?.classList.add('active');
-  if (tab === 'home') {
-    renderAdminStats();
-    renderDashboardCards();
-  }
-  if (tab === 'finance') renderFinancePage();
-  if (tab === 'stats')   renderStats(fishData, getFinanceData());
-  if (tab === 'ads')     initAds();
-  if (tab === 'admins')  renderAdminUsers();
-  if (tab === 'orders')  loadOrders();
-  if (tab === 'shipping') loadShipments();
-  if (tab === 'customers') loadCustomers();
+  _tab = tab;
+  document.querySelectorAll('.admin-page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
+  document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.id === 'dock-' + tab));
+  document.getElementById('dock-' + tab).scrollIntoView({ block: 'nearest', inline: 'center' });
+  history.replaceState(null, '', '#' + tab);
+
+  if (tab === 'stats')     renderStats(fishData, getFinanceData());
+  if (tab === 'ads')       initAds();
+  if (tab === 'admins')    renderAdminUsers();
+  if (Date.now() - loadedAt > 15000) reloadAll(); // ออเดอร์จากบอทเข้ามาเรื่อยๆ เปลี่ยนหน้าแล้วต้องเห็นของใหม่
+  else if (tab === 'customers') loadCustomers();
 }
 
 function toggleAddPanel(forceOpen) {
@@ -539,11 +418,10 @@ function toggleAddPanel(forceOpen) {
   toggle.classList.toggle('open', open);
 }
 
-function setStockFilter(f, el) {
+function setStockFilter(f) {
   _stockFilter = f;
   _fishPage = 1;
-  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
-  el.classList.add('active');
+  document.querySelectorAll('.stock-filter-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === f));
   renderFishTable();
 }
 
@@ -569,10 +447,6 @@ function _setDateHeaders() {
   if (hd) hd.textContent = str;
   if (tl) tl.textContent = str;
   if (yl) yl.textContent = new Date().getFullYear() + 543; // แสดง พ.ศ. ให้ตรงกับที่อื่นในหน้านี้
-}
-
-function _empty(icon, text) {
-  return `<div class="admin-empty-state"><div class="admin-empty-icon">${icon}</div><div class="admin-empty-text">${text}</div></div>`;
 }
 
 // ════════════════════════════════════════════
@@ -603,7 +477,6 @@ async function restoreSession() {
     if (document.body.classList.contains('logged-in')) break;
     if (data.session) { showDashboard(); break; }
 
-    hideLoader();
     if (error?.name !== 'AuthRetryableFetchError') break;
     await new Promise(resolve => setTimeout(resolve, 2000));
   }

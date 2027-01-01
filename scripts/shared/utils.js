@@ -4,18 +4,20 @@ export const MESSENGER_ICON = (size = 16) => `
   </svg>`;
 
 export function escapeHTML(str) {
-  return str.replace(/[&<>"']/g, tag => ({
+  return String(str ?? '').replace(/[&<>"']/g, tag => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;',
     '"': '&quot;', "'": '&#39;'
   }[tag]));
 }
 
+let toastTimer;
 export function showToast(msg) {
   const t = document.getElementById('toast');
   if (!t) return; // ป้องกัน Error ถ้าหาแท็กไม่เจอ
   t.innerHTML = msg; // <--- แก้จาก textContent เป็น innerHTML แล้ว
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3000);
+  clearTimeout(toastTimer); // ข้อความใหม่ต้องอยู่ครบเวลา ไม่โดนตัวจับเวลาของข้อความก่อนหน้าซ่อน
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
 const MESSENGER_USERNAME = '778588831999884'; // Page ID จริงของ Awesome Aqua (จาก Messenger API settings)

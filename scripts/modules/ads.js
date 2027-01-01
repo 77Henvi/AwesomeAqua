@@ -1,14 +1,12 @@
 import { supabase }  from '../../supabase.js';
-import { showToast } from '../shared/utils.js';
+import { escapeHTML } from '../shared/utils.js';
+import { notify, once } from '../shared/adminUtils.js';
+
+let _ads = [];
 
 export function initAds() {
   loadAdsAdmin();
 }
-
-window.saveAd       = saveAd;
-window.deleteAd     = deleteAd;
-window.toggleAd     = toggleAd;
-window.previewAdImg = previewAdImg;
 
 // ── โหลดรายการ ads ทั้งหมด ──
 async function loadAdsAdmin() {
@@ -20,7 +18,8 @@ async function loadAdsAdmin() {
   const el = document.getElementById('ads-list');
   if (!el) return;
 
-  if (error) { el.innerHTML = '<p style="color:red">โหลดไม่ได้: ' + error.message + '</p>'; return; }
+  if (error) { el.innerHTML = '<p style="color:red">โหลดไม่ได้: ' + escapeHTML(error.message) + '</p>'; return; }
+  _ads = data;
   if (!data.length) {
     el.innerHTML = '<div class="admin-empty-state"><div class="admin-empty-icon">📢</div><div class="admin-empty-text">ยังไม่มีโฆษณา</div></div>';
     return;
@@ -30,12 +29,12 @@ async function loadAdsAdmin() {
     <div class="ads-item" id="ad-${ad.id}">
       <div class="ads-item-img">
         ${ad.image_url
-          ? `<img src="${ad.image_url}" alt="${ad.title || ''}">`
+          ? `<img src="${escapeHTML(ad.image_url)}" alt="${escapeHTML(ad.title)}">`
           : `<div class="ads-no-img">📢</div>`}
       </div>
       <div class="ads-item-info">
-        <div class="ads-item-title">${ad.title || '(ไม่มีชื่อ)'}</div>
-        <div class="ads-item-sub">${ad.link_url ? '🔗 ' + ad.link_url : 'ไม่มีลิงก์'}</div>
+        <div class="ads-item-title">${escapeHTML(ad.title || '(ไม่มีชื่อ)')}</div>
+        <div class="ads-item-sub">${ad.link_url ? '🔗 ' + escapeHTML(ad.link_url) : 'ไม่มีลิงก์'}</div>
       </div>
       <div class="ads-item-actions">
         <label class="ads-toggle" title="${ad.active ? 'เปิดอยู่' : 'ปิดอยู่'}">
@@ -43,7 +42,7 @@ async function loadAdsAdmin() {
             onchange="toggleAd('${ad.id}', this.checked)">
           <span class="ads-toggle-slider"></span>
         </label>
-        <button class="action-btn action-delete" onclick="deleteAd('${ad.id}', '${ad.image_path || ''}')">
+        <button class="action-btn action-delete" onclick="deleteAd('${ad.id}')">
           <i class="ph ph-trash"></i>
         </button>
       </div>
@@ -51,16 +50,13 @@ async function loadAdsAdmin() {
 }
 
 // ── บันทึก ad ใหม่ ──
-async function saveAd() {
+const saveAd = () => once('ad', async () => {
   const title    = document.getElementById('adTitle').value.trim();
   const linkUrl  = document.getElementById('adLink').value.trim();
   const file     = document.getElementById('adImageFile').files[0];
-  const btn      = document.getElementById('adSaveBtn');
 
-  if (!file && !title) { showToast('⚠️ กรุณาใส่ชื่อหรือรูปภาพ'); return; }
-
-  btn.disabled = true;
-  btn.textContent = 'กำลังบันทึก...';
+  if (!file && !title) { notify('warn', 'กรุณาใส่ชื่อหรือรูปภาพ'); return; }
+  if (linkUrl && !/^https?:\/\//i.test(linkUrl)) { notify('warn', 'ลิงก์ต้องขึ้นต้นด้วย https://'); return; }
 
   let imageUrl  = null;
   let imagePath = null;
@@ -72,7 +68,7 @@ async function saveAd() {
       .from('ads')
       .upload(imagePath, file, { contentType: file.type, upsert: false });
 
-    if (upErr) { showToast('❌ อัปโหลดรูปไม่ได้: ' + upErr.message); btn.disabled = false; btn.textContent = 'บันทึก'; return; }
+    if (upErr) { notify('err', 'อัปโหลดรูปไม่ได้: ' + upErr.message); return; }
 
     const { data: urlData } = supabase.storage.from('ads').getPublicUrl(imagePath);
     imageUrl = urlData.publicUrl;
@@ -84,37 +80,39 @@ async function saveAd() {
     active: true
   });
 
-  btn.disabled = false;
-  btn.textContent = 'บันทึก';
+  if (error) { notify('err', 'บันทึกไม่ได้: ' + error.message); return; }
 
-  if (error) { showToast('❌ บันทึกไม่ได้: ' + error.message); return; }
-
-  showToast('✅ เพิ่มโฆษณาเรียบร้อย');
+  notify('ok', 'เพิ่มโฆษณาเรียบร้อย');
   document.getElementById('adTitle').value    = '';
   document.getElementById('adLink').value     = '';
   document.getElementById('adImageFile').value = '';
   document.getElementById('adImgPreview').style.display = 'none';
   loadAdsAdmin();
-}
+}, 'adSaveBtn');
 
 // ── toggle เปิด/ปิด ──
 async function toggleAd(id, active) {
   const { error } = await supabase.from('ads').update({ active }).eq('id', id);
-  if (error) { showToast('❌ อัปเดตไม่ได้'); return; }
-  showToast(active ? '✅ เปิดโฆษณาแล้ว' : '🔕 ปิดโฆษณาแล้ว');
+  if (error) {
+    notify('err', 'อัปเดตไม่ได้');
+    loadAdsAdmin(); // ให้สวิตช์กลับไปตรงกับข้อมูลจริง
+    return;
+  }
+  notify('ok', active ? 'เปิดโฆษณาแล้ว' : 'ปิดโฆษณาแล้ว');
 }
 
 // ── ลบ ──
-async function deleteAd(id, imagePath) {
+async function deleteAd(id) {
   if (!confirm('ลบโฆษณานี้?')) return;
 
-  if (imagePath) {
-    await supabase.storage.from('ads').remove([imagePath]);
-  }
   const { error } = await supabase.from('ads').delete().eq('id', id);
-  if (error) { showToast('❌ ลบไม่ได้'); return; }
+  if (error) { notify('err', 'ลบไม่ได้'); return; }
 
-  showToast('🗑️ ลบโฆษณาแล้ว');
+  // ลบรูปหลังลบแถวสำเร็จ ไม่งั้นลบแถวพลาดแล้วโฆษณาจะเหลือแต่รูปเสีย
+  const imagePath = _ads.find(ad => String(ad.id) === id)?.image_path;
+  if (imagePath) await supabase.storage.from('ads').remove([imagePath]);
+
+  notify('ok', 'ลบโฆษณาแล้ว');
   loadAdsAdmin();
 }
 
@@ -125,3 +123,8 @@ function previewAdImg(input) {
   prev.src = URL.createObjectURL(input.files[0]);
   prev.style.display = 'block';
 }
+
+window.saveAd       = saveAd;
+window.deleteAd     = deleteAd;
+window.toggleAd     = toggleAd;
+window.previewAdImg = previewAdImg;

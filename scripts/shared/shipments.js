@@ -58,7 +58,8 @@ export function resolveShippingCost(method, value) {
  * ตรงกัน (หรือไม่มีกลุ่มเลย ก็ถือเป็นพัสดุเดี่ยวของตัวเอง) จะถูกรวมเป็นก้อนเดียว พร้อมลิสต์
  * รายการปลาทั้งหมดในพัสดุนั้น และสถานะรวม (ถือว่า "จัดส่งแล้ว" ก็ต่อเมื่อทุกแถวในกลุ่มจัดส่งแล้ว)
  * @param {Array} shipments แถวดิบจากตาราง shipments
- * @returns {Array<{group_id, customer_name, shipping_method, shipping_cost, shipping_date, status, ids: string[], items: string[]}>}
+ * @returns {Array<{group_id, order_id, customer_name, recipient_phone, recipient_address, tracking_number,
+ *          shipping_method, shipping_cost, shipping_date, status, ids: string[], items: string[]}>}
  */
 export function groupShipments(shipments) {
   const order = [];
@@ -73,6 +74,10 @@ export function groupShipments(shipments) {
         shipping_method: s.shipping_method,
         shipping_cost: s.shipping_cost || 0, // ค่าส่งเป็นค่าเดียวของทั้งพัสดุ (ทุกแถวในกลุ่มเก็บค่าเดียวกันไว้ซ้ำ) ไม่ต้องบวกรวม
         shipping_date: s.shipping_date,
+        order_id: s.order_id || null,
+        recipient_phone: s.recipient_phone || null,
+        recipient_address: s.recipient_address || null,
+        tracking_number: s.tracking_number || null,
         ids: [],
         items: [],
         allShipped: true,

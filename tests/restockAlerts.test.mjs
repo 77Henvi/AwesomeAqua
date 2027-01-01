@@ -20,7 +20,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 const missingTable = () => json({ code: 'PGRST205', message: 'Could not find the table' }, 404);
 
 // เรียก handler โดยแทน fetch ด้วย route ปลอม แล้วคืนสิ่งที่ถูกเรียก
-async function call(handler, body, route) {
+async function call(handler, body, route, headers = {}) {
   const calls = [];
   const errors = [];
   const original = { fetch: globalThis.fetch, error: console.error };
@@ -33,7 +33,7 @@ async function call(handler, body, route) {
   try {
     const req = Readable.from([Buffer.from(JSON.stringify(body))]);
     req.method = 'POST';
-    req.headers = {};
+    req.headers = headers;
     const res = {
       status(code) { this.code = code; return this; },
       json(data) { this.data = data; return this; },
@@ -81,15 +81,25 @@ for (const [name, onSave] of [
   });
 }
 
-const restock = (alerts, onSend) =>
+const restock = (alerts, onSend, { headers = { authorization: 'Bearer t' }, admins = [{ user_id: 'u1' }] } = {}) =>
   call(notifyRestock, { fish_id: 'f1' }, (c) => {
+    if (c.url.includes('/auth/v1/user')) return json({ id: 'u1' });
+    if (c.url.includes('/admins?')) return json(admins);
     if (c.url.includes('graph.facebook.com')) return onSend(c);
     if (c.url.includes('/restock_alerts')) {
       if (c.method === 'DELETE') return new Response(null, { status: 204 });
       return alerts ? json(alerts) : missingTable();
     }
     return json([{ id: 'f1', name_th: 'ฟาฮาก้า', stock: 5 }]);
+  }, headers);
+
+for (const [name, as] of [['ไม่ได้ล็อกอิน', { headers: {} }], ['ล็อกอินแต่ไม่ใช่แอดมิน', { admins: [] }]]) {
+  test(`เติมสต็อก: ${name} สั่งส่งข้อความหาลูกค้าไม่ได้`, async () => {
+    const { res, sent } = await restock([{ id: 'a1', psid: 'p1' }], () => json({}), as);
+    assert.equal(res.code, 401);
+    assert.equal(sent.length, 0);
   });
+}
 
 test('เติมสต็อก: ลบเฉพาะรายชื่อที่ส่งถึง และแจ้งแอดมินเรื่องที่ส่งไม่ถึง', async () => {
   const alerts = [{ id: 'a1', psid: 'p1' }, { id: 'a2', psid: 'late' }, { id: 'a3', psid: 'down' }];

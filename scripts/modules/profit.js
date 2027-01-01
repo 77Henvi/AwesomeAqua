@@ -1,3 +1,5 @@
+import { baht } from '../shared/adminUtils.js';
+
 export function calcPricePreview() {
   const min  = parseFloat(document.getElementById('newPriceMin').value) || 0;
   const max  = parseFloat(document.getElementById('newPriceMax').value) || 0;
@@ -14,9 +16,9 @@ export function calcPricePreview() {
     const marginMin = ((pMin / min) * 100).toFixed(0);
     const marginMax = max ? (((pMax) / max) * 100).toFixed(0) : marginMin;
     if (max && max !== min) {
-      return ` | กำไร ฿${pMin.toLocaleString('th-TH')}–฿${pMax.toLocaleString('th-TH')} (${marginMin}–${marginMax}%)`;
+      return ` | กำไร ${baht(pMin)} ถึง ${baht(pMax)} (${marginMin}% ถึง ${marginMax}%)`;
     }
-    return ` | กำไร ฿${pMin.toLocaleString('th-TH')} (${marginMin}%)`;
+    return ` | กำไร ${baht(pMin)} (${marginMin}%)`;
   })();
 
   if (max && max < min) {
@@ -51,6 +53,6 @@ export function profitCell(f) {
 
   return `
     <span style="color:var(--gray);font-size:0.78rem;">ต้นทุน ฿${f.cost.toLocaleString('th-TH')}</span><br>
-    <span style="color:${color};">กำไร ฿${profit.toLocaleString('th-TH')}</span>
+    <span style="color:${color};">กำไร ${baht(profit)}</span>
   `;
 }

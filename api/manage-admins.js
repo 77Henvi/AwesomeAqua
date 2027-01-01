@@ -2,30 +2,14 @@
 // จัดการรายชื่อแอดมิน — เฉพาะ owner เท่านั้นที่เพิ่ม/ลบได้
 // ต้องใช้ Service Role Key เพราะการสร้าง auth user ใหม่ (Admin API) ทำจาก client ไม่ได้เลย
 
+const { getCallerAdmin } = require('./_shared/adminAuth.js');
+
 const {
   SUPABASE_URL: DB_URL,
-  SUPABASE_ANON_KEY: DB_ANON_KEY,       // ใช้ตรวจสอบ session ผู้เรียก (เหมือน notify-low-stock.js)
   SUPABASE_SERVICE_ROLE_KEY: DB_KEY,    // ใช้สร้าง/ลบ user จริง (bypass RLS)
 } = process.env;
 
 const ADMIN_HEADS = { apikey: DB_KEY, Authorization: `Bearer ${DB_KEY}` };
-
-// ── ตรวจสอบว่าใครเรียก endpoint นี้ และเป็นแอดมินระดับไหน ──
-async function getCallerAdmin(req) {
-  const auth  = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) return null;
-
-  const userRes = await fetch(`${DB_URL}/auth/v1/user`, {
-    headers: { apikey: DB_ANON_KEY, Authorization: `Bearer ${token}` },
-  });
-  if (!userRes.ok) return null;
-  const user = await userRes.json();
-
-  const adminRes = await fetch(`${DB_URL}/rest/v1/admins?user_id=eq.${user.id}&select=*`, { headers: ADMIN_HEADS });
-  const rows = await adminRes.json();
-  return rows[0] || null;
-}
 
 module.exports = async (req, res) => {
   const caller = await getCallerAdmin(req);
@@ -89,7 +73,7 @@ module.exports = async (req, res) => {
     }
 
     // ลบสิทธิ์แอดมิน (เข้าหลังบ้านไม่ได้ทันที) — ไม่ลบบัญชี auth user ทิ้ง เผื่ออยากคืนสิทธิ์ทีหลัง
-    const delRes = await fetch(`${DB_URL}/rest/v1/admins?user_id=eq.${user_id}`, {
+    const delRes = await fetch(`${DB_URL}/rest/v1/admins?user_id=eq.${encodeURIComponent(user_id)}`, {
       method: 'DELETE',
       headers: ADMIN_HEADS,
     });

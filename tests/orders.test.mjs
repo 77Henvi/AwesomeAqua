@@ -82,8 +82,8 @@ test('nextActionsForStatus: pending ทำต่อได้ทั้งจ่�
   assert.deepEqual(nextActionsForStatus('pending'), ['paid', 'cancelled']);
 });
 
-test('nextActionsForStatus: paid ถือว่าจบ flow แล้ว ไม่มีปุ่มต่อ', () => {
-  assert.deepEqual(nextActionsForStatus('paid'), []);
+test('nextActionsForStatus: paid ย้อนเป็นรอชำระ หรือยกเลิก (คืนเงิน) ได้', () => {
+  assert.deepEqual(nextActionsForStatus('paid'), ['pending', 'cancelled']);
 });
 
 test('nextActionsForStatus: cancelled ยังกลับไปเป็น pending ได้ (กันกดผิด)', () => {

@@ -2,9 +2,9 @@
 // Modal "สถิติปลารายตัว" — ดูกราฟกำไร/ต้นทุนย้อนหลังเป็นรายเดือนของปลาแต่ละตัว
 // เปิดจากตารางปลาใน admin.js (ปุ่ม "สถิติ") ใช้ finance records ที่ผูกกับ fish_id
 import { niceMax, smoothPath, monthlyFishBreakdown, monthlyFishSizeBreakdown } from '../shared/calc.js';
-
-const MONTH_SHORT = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-const MONTH_FULL  = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+import { MONTH_SHORT, MONTH_FULL } from '../shared/dates.js';
+import { escapeHTML } from '../shared/utils.js';
+import { baht } from '../shared/adminUtils.js';
 
 // ── module state (เก็บไว้เพื่อให้ปุ่มเปลี่ยนปีเรียก re-render ได้โดยไม่ต้องส่ง data ใหม่ทุกครั้ง) ──
 let _fish        = null;
@@ -123,16 +123,16 @@ function _ensureModal() {
 // ════════════════════════════════════════════
 function _renderModalHeader() {
   const f = _fish;
-  const name = f.name_th || f.name || '—';
+  const name = escapeHTML(f.name_th || '—');
   const img = f.image
-    ? `<img src="${f.image}" alt="${name}">`
-    : `<div class="fs-fish-emoji">${f.emoji || '🐟'}</div>`;
+    ? `<img src="${escapeHTML(f.image)}" alt="${name}">`
+    : '<div class="fs-fish-emoji">🐟</div>';
 
   document.getElementById('fsModalFishInfo').innerHTML = `
     <div class="fs-fish-thumb">${img}</div>
     <div>
       <div class="fs-fish-name">${name}</div>
-      <div class="fs-fish-species">${f.species || '—'}</div>
+      <div class="fs-fish-species">${escapeHTML(f.species || '—')}</div>
     </div>`;
 }
 
@@ -149,7 +149,7 @@ function _renderYearNav() {
 
   el.innerHTML = `
     <button type="button" class="fs-year-arrow" ${hasPrev ? '' : 'disabled'} onclick="window.__fishStatsChangeYear(1)"><i class="ph ph-caret-left"></i></button>
-    <span class="fs-year-label">${_selectedYear}</span>
+    <span class="fs-year-label">${_selectedYear + 543}</span>
     <button type="button" class="fs-year-arrow" ${hasNext ? '' : 'disabled'} onclick="window.__fishStatsChangeYear(-1)"><i class="ph ph-caret-right"></i></button>`;
 }
 
@@ -166,7 +166,7 @@ function _renderKpis() {
   const profit  = revenue - cost;
   const qty     = months.reduce((s, m) => s + m.qty, 0);
 
-  const fmt = n => '฿' + Math.round(n).toLocaleString('th-TH');
+  const fmt = n => baht(Math.round(n));
 
   const cards = [
     { label: 'ขายได้ (ตัว)', val: qty.toLocaleString('th-TH'), accent: true },
@@ -200,7 +200,7 @@ function _renderChart() {
 
   const hasAny = months.some(m => m.income > 0 || m.cost > 0);
   if (!hasAny) {
-    el.innerHTML = `<div class="fs-empty"><i class="ph ph-chart-line-down"></i><div>ยังไม่มีข้อมูลการเงินของปลาตัวนี้ในปี ${_selectedYear}</div></div>`;
+    el.innerHTML = `<div class="fs-empty"><i class="ph ph-chart-line-down"></i><div>ยังไม่มีข้อมูลการเงินของปลาตัวนี้ในปี ${_selectedYear + 543}</div></div>`;
     if (legEl) legEl.innerHTML = '';
     return;
   }
@@ -261,9 +261,9 @@ function _renderChart() {
   let pointsSvg = '';
   months.forEach((m, i) => {
     if (m.income === 0 && m.cost === 0) return;
-    const monthLabel = `${MONTH_FULL[i]} ${_selectedYear}`;
+    const monthLabel = `${MONTH_FULL[i]} ${_selectedYear + 543}`;
     // จุดกำไร (apex) — คลิกเพื่อดูรายละเอียดแยกไซส์: จำนวน/กำไรต่อตัว/รวม (โชว์ผ่าน popover, ดู _showPointDetail)
-    pointsSvg += `<circle cx="${profitPts[i].x}" cy="${profitPts[i].y}" r="5" fill="${m.profit >= 0 ? '#059669' : '#dc2626'}" stroke="#fff" stroke-width="2" class="fs-chart-dot" onclick="window.__fishStatsShowPoint(${i}, event)"><title>${monthLabel}\nกำไร ${(m.profit >= 0 ? '+' : '')}฿${m.profit.toLocaleString('th-TH')} (คลิกดูรายละเอียด)</title></circle>`;
+    pointsSvg += `<circle cx="${profitPts[i].x}" cy="${profitPts[i].y}" r="5" fill="${m.profit >= 0 ? '#059669' : '#dc2626'}" stroke="#fff" stroke-width="2" class="fs-chart-dot" onclick="window.__fishStatsShowPoint(${i}, event)"><title>${monthLabel}\nกำไร ${(m.profit >= 0 ? '+' : '')}${baht(m.profit)} (คลิกดูรายละเอียด)</title></circle>`;
     if (m.cost > 0) {
       pointsSvg += `<circle cx="${costPts[i].x}" cy="${costPts[i].y}" r="4" fill="#94a3b8" stroke="#fff" stroke-width="2" class="fs-chart-dot"><title>${monthLabel}\nต้นทุน ฿${m.cost.toLocaleString('th-TH')}</title></circle>`;
     }
@@ -290,13 +290,13 @@ function _showPointDetail(monthIdx, evt) {
   const groups = (_sizeBreakdownByMonth[monthIdx] || []).filter(g => g.qty > 0);
   if (!groups.length) { box.classList.remove('open'); return; }
 
-  const name = _fish ? (_fish.name_th || _fish.name || '') : '';
-  const monthLabel = `${MONTH_FULL[monthIdx]} ${_selectedYear}`;
+  const name = escapeHTML(_fish.name_th);
+  const monthLabel = `${MONTH_FULL[monthIdx]} ${_selectedYear + 543}`;
 
   const rows = groups.map(g => {
     const sizeLabel = g.size ? `ไซส์ ${g.size}"` : 'ไม่ระบุไซส์';
-    const perUnit   = (g.profitPerUnit >= 0 ? '+' : '') + '฿' + g.profitPerUnit.toLocaleString('th-TH');
-    const total     = (g.totalProfit  >= 0 ? '+' : '') + '฿' + g.totalProfit.toLocaleString('th-TH');
+    const perUnit   = (g.profitPerUnit >= 0 ? '+' : '') + baht(g.profitPerUnit);
+    const total     = (g.totalProfit  >= 0 ? '+' : '') + baht(g.totalProfit);
     return `
       <div class="fs-point-row">
         <span class="fs-point-size">📏 ${name} ${sizeLabel}</span>

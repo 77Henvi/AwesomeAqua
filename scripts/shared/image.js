@@ -1,22 +1,23 @@
-export function compressImage(file, callback) {
-  const reader = new FileReader();
-  reader.onload = e => {
+/** ย่อรูปไม่เกิน 800px เป็น JPEG (throw ถ้าเบราว์เซอร์เปิดไฟล์นี้ไม่ได้ เช่น HEIC บางเครื่อง) */
+export async function compressImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
     const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const MAX = 800;
-      let w = img.width, h = img.height;
-      if (w > MAX || h > MAX) {
-        if (w >= h) { h = Math.round(h * MAX / w); w = MAX; }
-        else        { w = Math.round(w * MAX / h); h = MAX; }
-      }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-      callback(canvas.toDataURL('image/jpeg', 0.7));
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
+    img.src = url;
+    await img.decode();
+    const scale  = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width  = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; // JPEG ไม่มีพื้นใส ถ้าไม่รองพื้น PNG จะกลายเป็นพื้นดำ
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('แปลงรูปไม่สำเร็จ'))), 'image/jpeg', 0.8));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function previewNewImage(input) {
@@ -45,9 +46,14 @@ export function previewEditImage(input) {
  */
 export async function uploadImage(file, supabase, showToast) {
   const filename   = `fish_${Date.now()}.jpg`;
-  const compressed = await new Promise(resolve => compressImage(file, resolve));
-  const res        = await fetch(compressed);
-  const blob       = await res.blob();
+  let blob;
+  try {
+    blob = await compressImage(file);
+  } catch (err) {
+    console.error(err);
+    showToast('<i class="ph-fill ph-x-circle" style="color:#ef4444;"></i> เปิดไฟล์รูปนี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP');
+    return null;
+  }
 
   const { error } = await supabase.storage
     .from('fish-images')

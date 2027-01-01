@@ -6,12 +6,11 @@
 // เผื่อ Messenger ส่งไม่ถึง (แอดมิน block บอทเผลอ, Graph API ล่ม, token หมดอายุ ฯลฯ)
 
 const { sendLineNotify } = require('./_shared/lineNotify.js');
+const { getCallerAdmin } = require('./_shared/adminAuth.js');
 
 const {
     MESSENGER_PAGE_TOKEN: TOKEN,
     MESSENGER_OWNER_PSID: OWNER_ID,
-    SUPABASE_URL:  DB_URL,
-    SUPABASE_ANON_KEY: DB_ANON_KEY, // ใช้ค่าเดียวกับใน supabase.js ฝั่ง frontend (public อยู่แล้ว ไม่ใช่ความลับ)
   } = process.env;
   
   const GRAPH_API = 'https://graph.facebook.com/v21.0/me/messages';
@@ -24,22 +23,10 @@ const {
     });
   }
   
-  // ตรวจว่า request นี้มาจาก session ที่ login แอดมินจริง (ไม่ใช่ static secret ที่หลุดไปฝั่ง browser ได้)
-  async function isLoggedInAdmin(req) {
-    const auth = req.headers.authorization || '';
-    const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-    if (!token) return false;
-  
-    const res = await fetch(`${DB_URL}/auth/v1/user`, {
-      headers: { apikey: DB_ANON_KEY, Authorization: `Bearer ${token}` },
-    });
-    return res.ok;
-  }
-  
   module.exports = async (req, res) => {
     if (req.method !== 'POST') { res.status(405).send('Method Not Allowed'); return; }
   
-    if (!(await isLoggedInAdmin(req))) {
+    if (!(await getCallerAdmin(req))) {
       res.status(401).json({ error: 'Unauthorized — ต้อง login แอดมินก่อน' });
       return;
     }
