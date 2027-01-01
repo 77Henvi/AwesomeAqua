@@ -124,7 +124,8 @@ async function adminLogout(skipConfirm = false) {
   // ไม่ใช้ try/catch เฉยๆ เพราะถ้า session เสีย/หมดอายุอยู่แล้ว signOut() อาจ throw
   // ตอนพยายามคุยกับ server เพื่อ revoke token — ต้องสลับกลับหน้า login เสมอไม่ว่าจะสำเร็จหรือไม่
   try {
-    await supabase.auth.signOut();
+    // scope 'local' = ออกเฉพาะเครื่องนี้ (ค่าเริ่มต้นของ Supabase คือ 'global' ซึ่งทำให้ทุกเครื่องหลุดพร้อมกัน)
+    await supabase.auth.signOut({ scope: 'local' });
   } catch (e) {
     console.warn('signOut ล้มเหลว (session อาจเสีย/หมดอายุอยู่แล้ว) — เคลียร์ต่อฝั่ง client แทน', e);
   } finally {
@@ -582,10 +583,30 @@ function _empty(icon, text) {
   // ไปบังคับโชว์ .admin-dashboard ทับหน้า login ไว้ (ดู body.logged-in ใน admin.css)
   document.body.classList.remove('logged-in');
 
-  const { data: { session } } = await supabase.auth.getSession();
-  if (session) {
-    showDashboard();
-  } else {
-    hideLoader();
-  }
+  await restoreSession();
 })();
+
+// ── กลับเข้าระบบจากล็อกอินที่เครื่องนี้จำไว้ ──
+// ถ้าต่อเน็ตไม่ได้ (เช่น laptop เพิ่งตื่น) Supabase คืน session ว่างมาทั้งที่ล็อกอินเดิมยังอยู่
+// จึงลองใหม่ไปเรื่อยๆ แทนที่จะปล่อยให้เข้าใจว่าต้องใส่รหัสใหม่
+async function restoreSession() {
+  const note = document.getElementById('adminRestoring');
+  const hasSavedLogin = Object.keys(localStorage)
+    .some(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
+  if (note) note.hidden = !hasSavedLogin;
+
+  while (true) {
+    const { data, error } = await supabase.auth.getSession()
+      .catch(err => ({ data: { session: null }, error: err }));
+
+    // ระหว่างรอ ผู้ใช้อาจกรอกรหัสเข้าเองไปแล้ว
+    if (document.body.classList.contains('logged-in')) break;
+    if (data.session) { showDashboard(); break; }
+
+    hideLoader();
+    if (error?.name !== 'AuthRetryableFetchError') break;
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+
+  if (note) note.hidden = true;
+}

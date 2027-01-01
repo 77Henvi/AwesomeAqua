@@ -85,6 +85,7 @@
   color: #dc2626; font-size: 0.82rem;
   margin-top: 0.75rem; display: none;
 }
+.admin-restoring { color: #475569; font-size: 0.82rem; line-height: 1.6; margin-top: 0.75rem; }
 
 /* ── DASHBOARD WRAPPER ──
    สำคัญ: ต้อง "ซ่อนเป็นค่าเริ่มต้นเสมอ" และให้แสดงได้ก็ต่อเมื่อ body มี class .logged-in เท่านั้น
